@@ -1,0 +1,72 @@
+    <!-- TAB 5: COMMUNITY RESOURCE MAP, OFFLINE SMS & IOT -->
+    <section id="tab-community" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-community" aria-hidden="true" tabindex="0">
+      <div class="two-col-layout">
+        <div class="card glass">
+          <div class="card-header">
+            <h2>Area Map &amp; Hubs (<span id="map-city-label">Locked Zone</span>)</h2>
+            <label for="resource-filter" class="sr-only">Filter Resources</label>
+            <select id="resource-filter" aria-label="Filter Area Resources" data-change="load-resources" style="width:auto;">
+              <option value="">All Area Hubs</option>
+              <option value="clinic">Clinics &amp; Hospitals</option>
+              <option value="blood_bank">Blood Banks</option>
+              <option value="shelter">Night Shelters</option>
+              <option value="pharmacy">24x7 Pharmacies</option>
+              <option value="police">Police Stations</option>
+              <option value="food_bank">Food Banks</option>
+              <option value="cooling_center">Cooling Centers</option>
+              <option value="kiosk">Solar Help Kiosks</option>
+            </select>
+          </div>
+          <div class="nav-dest-bar">
+            <label for="community-nav-dest-select" class="sr-only">Community Map Destination</label>
+            <select id="community-nav-dest-select" aria-label="Select Area Hub or Captain Destination" data-change="nav-dest" data-arg="community">
+              <option value="">Select destination (or tap anywhere on map)...</option>
+            </select>
+            <button type="button" class="btn btn-xs btn-emerald" data-action="start-nav" data-arg="community">Start Navigation</button>
+            <button type="button" class="btn btn-xs btn-danger" data-action="stop-nav" data-arg="community">Stop Navigation</button>
+          </div>
+          <div class="map-frame">
+            <div id="community-leaflet-map" class="leaflet-box" aria-label="Area Community Map"></div>
+            <div id="community-nav-hud" class="nav-hud-strip" aria-live="polite"></div>
+            {{ map_legend("Community Map Symbol Legend", "sym-hub", "Red/Amber Dots", "Hospitals, Police & Shelters") }}
+          </div>
+          <div id="resource-list" class="resource-list"></div>
+        </div>
+
+        <div class="stack-col">
+          <div class="card glass">
+            <div class="card-header">
+              <h3>Offline / SMS &amp; IVR Mode</h3>
+              <span class="pill-tag">Zero Internet Access</span>
+            </div>
+            <p class="muted">Simulates sending an SMS to HumanNet Gateway (56767) when mobile data is unavailable.</p>
+            <div class="preset-chips">
+              <button type="button" class="chip-btn" data-action="set-sms" data-arg="HELP Dadi ko khana aur dawai check karwani hai">SMS: Dadi Help</button>
+              <button type="button" class="chip-btn danger" data-action="set-sms" data-arg="SOS Mere papa gir gaye hain">SMS: SOS Fall</button>
+              <button type="button" class="chip-btn" data-action="set-sms" data-arg="STATUS 2">SMS: Check Status</button>
+            </div>
+            <form class="sms-form" data-submit="simulate-sms">
+              <label for="sms-input" class="sr-only">SMS Command</label>
+              <input id="sms-input" type="text" aria-label="SMS Command" value="HELP Dadi ko khana aur dawai check karwani hai" />
+              <button type="submit" class="btn btn-primary btn-sm">Send SMS</button>
+            </form>
+            <div id="sms-reply-box" class="sms-terminal">
+              <div class="muted">SMS Gateway Ready...</div>
+            </div>
+          </div>
+
+          <div class="card glass">
+            <div class="card-header">
+              <h3>Future Hardware &amp; Edge IoT Simulator</h3>
+              <span class="pill-tag">ESP32 / GPS / GSM</span>
+            </div>
+            <p class="muted">Trigger real-time RED emergencies in your active GPS zone from physical safety devices.</p>
+            <div class="iot-grid">
+              <button type="button" class="iot-btn" data-action="trigger-iot" data-arg="sos_band"><strong>HumanNet SOS Band</strong><span>1-Button GPS Panic Alert</span></button>
+              <button type="button" class="iot-btn" data-action="trigger-iot" data-arg="home_care_hub"><strong>Home Care Hub</strong><span>Elderly Fall + Inactivity</span></button>
+              <button type="button" class="iot-btn" data-action="trigger-iot" data-arg="community_kiosk"><strong>Solar Help Kiosk</strong><span>Offline Public SOS Beacon</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>

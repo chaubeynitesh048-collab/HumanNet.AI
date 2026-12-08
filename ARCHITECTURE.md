@@ -2,24 +2,26 @@
 
 ## 1. Layered Design
 ```
-Templates / Static UI (Auth Gate + Leaflet Street GPS + SMS Inbox + SOS Mode)
+Templates / Modular UI (index.html + style.css + gps-nav.js / app.js / auth.js / maps.js / missions.js)
         │
         ▼
-Flask REST API (humannet/routes/api.py — Session RBAC + Profile Locking)
+Modular Flask REST API (humannet/routes/ — shared.py, auth_routes.py, request_routes.py, helper_routes.py, community_routes.py)
         ├── Hybrid AI Pipeline (humannet/ai/)
-        │     ├── NeedInterpreterAI   (TF-IDF Cosine + Hinglish Slot Extractor + Optional Gemini/OpenAI)
+        │     ├── NeedInterpreterAI   (Precomputed TF-IDF Cosine + Hinglish Slot Extractor + Optional LLM via llm_client.py)
         │     ├── RiskUrgencyAI       (Green / Yellow / Orange / Red Triage & Escalation)
-        │     ├── MatchmakingAI       (Haversine + Dynamic Safety-Weighted Ranking)
-        │     └── SafetyGuardianAI    (OTP Phishing, Cash Scam, Harassment & Phone Masking)
+        │     ├── MatchmakingAI       (Haversine + SQL Bounding-Box Prefilter + Safety-Weighted Ranking)
+        │     ├── SafetyGuardianAI    (Compiled-Regex OTP Phishing, Cash Scam, Harassment & Phone Masking)
+        │     └── HumanNetAssistantAI (Area-Aware First-Aid, Captains & PIN Assistant)
         └── Domain & Security Services (humannet/services/)
-              ├── AuthService         (Locked Role Portals, PBKDF2 Hashing, OTP Password Reset)
+              ├── AuthService         (Locked Role Portals, Scrypt/PBKDF2 Hashing, OTP Password Reset)
               ├── SecurityService     (4-Digit Start-PIN, Verification Tiers, Live GPS Trail, SOS)
               ├── RequestService      (Captain SMS Alerts, Acceptance, Masked Chat, Trust/Karma)
+              ├── LocationService     (LRU-Cached Geocoding, OSRM Routing & SQL Bounding-Box Filtering)
               ├── SMSGatewayService   (Zero-Internet 160-char GSM Dispatch)
-              └── AnalyticsService    (Authority Hotspots, Resource Gaps & Reports)
+              └── AnalyticsService    (SQL-Aggregated Authority Hotspots, Resource Gaps & Reports)
         │
         ▼
-SQLite Persistence (humannet/database.py + humannet/seed.py)
+Indexed SQLite Persistence (humannet/database.py + humannet/seed.py)
 ```
 
 ## 2. Bidirectional SMS & 4-Digit Start-Help PIN Flow

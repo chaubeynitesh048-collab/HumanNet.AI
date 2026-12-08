@@ -5,13 +5,19 @@ from __future__ import annotations
 import json
 import math
 import re
-import urllib.error
-import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
-from humannet.config import get_settings
+from humannet.ai.llm_client import call_optional_llm
+
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9\s]")
+_HOUR_RE = re.compile(r"(\d+)\s*(?:ghant[ae]?|hr|hrs|hour|hours)")
+_MIN_RE = re.compile(r"(\d+)\s*(?:min|mins|minute|minutes)")
+_AGE_RE = re.compile(r"\b(6\d|7\d|8\d|9\d)\s*(?:saal|yr|yrs|year|years)\b")
+_HINGLISH_MARKERS = ("hai", "hain", "ko", "ke", "ki", "mujhe", "meri", "mere", "chahiye", "sak", "ghar", "par")
+_HINGLISH_RE = re.compile(r"\b(?:" + "|".join(_HINGLISH_MARKERS) + r")\b")
 
 
 # Rich multilingual training corpus (Hindi/Hinglish/English) per need category
@@ -105,7 +111,7 @@ NEED_DEFAULT_TASKS: dict[str, list[str]] = {
 
 
 def _tokenize(text: str) -> list[str]:
-    cleaned = re.sub(r"[^a-z0-9\s]", " ", text.lower())
+    cleaned = _NON_ALNUM_RE.sub(" ", text.lower())
     tokens = [t for t in cleaned.split() if len(t) > 1]
     # Add bigrams for stronger Hinglish phrase matching
     bigrams = [f"{tokens[i]}_{tokens[i + 1]}" for i in range(len(tokens) - 1)]
@@ -131,6 +137,7 @@ class InterpretedNeed:
     semantic_scores: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize interpreted need fields to a JSON-friendly dictionary."""
         return {
             "need_type": self.need_type,
             "tasks": self.tasks,
@@ -148,119 +155,106 @@ class InterpretedNeed:
         }
 
 
+def _build_corpus_index() -> tuple[dict[str, float], dict[str, dict[str, float]], dict[str, float]]:
+    """Build and cache TF-IDF document vectors and norms once per process."""
+    df: Counter[str] = Counter()
+    doc_tokens: dict[str, Counter[str]] = {}
+    num_docs = len(INTENT_CORPUS)
+    for category, phrases in INTENT_CORPUS.items():
+        counts = Counter(_tokenize(" ".join(phrases)))
+        doc_tokens[category] = counts
+        for term in counts:
+            df[term] += 1
+
+    idf = {term: math.log((1 + num_docs) / (1 + freq)) + 1.0 for term, freq in df.items()}
+    doc_vectors: dict[str, dict[str, float]] = {}
+    doc_norms: dict[str, float] = {}
+    for category, counts in doc_tokens.items():
+        total = sum(counts.values()) or 1
+        vec = {term: (cnt / total) * idf.get(term, 1.2) for term, cnt in counts.items()}
+        doc_vectors[category] = vec
+        doc_norms[category] = math.sqrt(sum(v * v for v in vec.values()))
+    return idf, doc_vectors, doc_norms
+
+
+_CORPUS_IDF, _CORPUS_VECTORS, _CORPUS_NORMS = _build_corpus_index()
+
+_KEYWORD_FALLBACK_RULES = (
+    (("gir", "fall", "pain", "bleed", "doctor", "heart", "ambulance", "sos"), "medical_support", 0.72),
+    (("dadi", "nani", "dada", "elder", "dawai", "khana"), "elderly_care", 0.70),
+    (("exam", "study", "padh", "math", "tuition"), "study_help", 0.68),
+    (("form", "sarkari", "translate", "aadhaar"), "form_translation", 0.68),
+    (("solo", "female", "raat", "safe", "escort", "companion"), "safety_escort", 0.70),
+    (("hospital", "jaana", "ride", "pickup", "wheelchair"), "transport", 0.66),
+)
+
+
+@lru_cache(maxsize=512)
+def _classify_semantic_cached(text: str) -> tuple[str, tuple[tuple[str, float], ...], float]:
+    """Cached TF-IDF cosine semantic classification across all HumanNet intent categories."""
+    query_counts = Counter(_tokenize(text))
+    total = sum(query_counts.values()) or 1
+    query_vec = {term: (cnt / total) * _CORPUS_IDF.get(term, 1.2) for term, cnt in query_counts.items()}
+    query_norm = math.sqrt(sum(v * v for v in query_vec.values()))
+
+    scores: dict[str, float] = {}
+    for category, doc_vec in _CORPUS_VECTORS.items():
+        doc_norm = _CORPUS_NORMS[category]
+        if query_norm == 0.0 or doc_norm == 0.0:
+            scores[category] = 0.0
+        else:
+            dot = sum(val * doc_vec[term] for term, val in query_vec.items() if term in doc_vec)
+            scores[category] = round(dot / (query_norm * doc_norm), 4)
+
+    best_cat = max(scores, key=lambda k: scores[k])
+    best_score = scores[best_cat]
+    lower = text.lower()
+    if best_score < 0.05:
+        best_score = 0.55
+        for keywords, cat, score_val in _KEYWORD_FALLBACK_RULES:
+            if any(w in lower for w in keywords):
+                best_cat = cat
+                best_score = score_val
+                break
+
+    sorted_scores = sorted(scores.values(), reverse=True)
+    margin = (sorted_scores[0] - sorted_scores[1]) if len(sorted_scores) > 1 else 0.2
+    confidence = min(0.98, max(0.62, round(0.68 + best_score * 0.45 + margin * 0.5, 2)))
+    return best_cat, tuple(scores.items()), confidence
+
+
 class NeedInterpreterAI:
     """Hybrid Multilingual AI: TF-IDF Cosine Semantic Classifier + Slot Extractor + Optional LLM."""
 
-    def __init__(self) -> None:
-        self._doc_tokens: dict[str, Counter[str]] = {}
-        self._idf: dict[str, float] = {}
-        self._build_tfidf_index()
-
-    def _build_tfidf_index(self) -> None:
-        df: Counter[str] = Counter()
-        num_docs = len(INTENT_CORPUS)
-        for category, phrases in INTENT_CORPUS.items():
-            combined = " ".join(phrases)
-            tokens = _tokenize(combined)
-            counts = Counter(tokens)
-            self._doc_tokens[category] = counts
-            for term in set(tokens):
-                df[term] += 1
-
-        self._idf = {
-            term: math.log((1 + num_docs) / (1 + freq)) + 1.0
-            for term, freq in df.items()
-        }
-
-    def _tfidf_vector(self, counts: Counter[str]) -> dict[str, float]:
-        total = sum(counts.values()) or 1
-        vec: dict[str, float] = {}
-        for term, cnt in counts.items():
-            idf = self._idf.get(term, 1.2)
-            vec[term] = (cnt / total) * idf
-        return vec
+    @staticmethod
+    def _classify_semantic(text: str) -> tuple[str, dict[str, float], float]:
+        best_cat, score_items, confidence = _classify_semantic_cached(text)
+        return best_cat, dict(score_items), confidence
 
     @staticmethod
-    def _cosine_similarity(v1: dict[str, float], v2: dict[str, float]) -> float:
-        dot = sum(val * v2.get(term, 0.0) for term, val in v1.items())
-        norm1 = math.sqrt(sum(val * val for val in v1.values()))
-        norm2 = math.sqrt(sum(val * val for val in v2.values()))
-        if norm1 == 0.0 or norm2 == 0.0:
-            return 0.0
-        return dot / (norm1 * norm2)
-
-    def _classify_semantic(self, text: str) -> tuple[str, dict[str, float], float]:
-        query_counts = Counter(_tokenize(text))
-        query_vec = self._tfidf_vector(query_counts)
-        scores: dict[str, float] = {}
-        for category, doc_counts in self._doc_tokens.items():
-            doc_vec = self._tfidf_vector(doc_counts)
-            scores[category] = round(self._cosine_similarity(query_vec, doc_vec), 4)
-
-        best_cat = max(scores, key=lambda k: scores[k])
-        best_score = scores[best_cat]
-
-        # Keyword boost fallback for very short Hinglish prompts
-        lower = text.lower()
-        if best_score < 0.05:
-            if any(w in lower for w in ("gir", "fall", "pain", "bleed", "doctor", "heart", "ambulance", "sos")):
-                best_cat = "medical_support"
-                best_score = 0.72
-            elif any(w in lower for w in ("dadi", "nani", "dada", "elder", "dawai", "khana")):
-                best_cat = "elderly_care"
-                best_score = 0.70
-            elif any(w in lower for w in ("exam", "study", "padh", "math", "tuition")):
-                best_cat = "study_help"
-                best_score = 0.68
-            elif any(w in lower for w in ("form", "sarkari", "translate", "aadhaar")):
-                best_cat = "form_translation"
-                best_score = 0.68
-            elif any(w in lower for w in ("solo", "female", "raat", "safe", "escort", "companion")):
-                best_cat = "safety_escort"
-                best_score = 0.70
-            elif any(w in lower for w in ("hospital", "jaana", "ride", "pickup", "wheelchair")):
-                best_cat = "transport"
-                best_score = 0.66
-            else:
-                best_score = 0.55
-
-        sorted_scores = sorted(scores.values(), reverse=True)
-        margin = (sorted_scores[0] - sorted_scores[1]) if len(sorted_scores) > 1 else 0.2
-        confidence = min(0.98, max(0.62, round(0.68 + best_score * 0.45 + margin * 0.5, 2)))
-        return best_cat, scores, confidence
-
-    @staticmethod
-    def _extract_slots(text: str, need_type: str, overrides: dict[str, Any]) -> dict[str, Any]:
-        lower = text.lower()
-
-        # Duration extraction ("1 ghante", "2 hours", "30 min")
-        duration = 60
-        hr_match = re.search(r"(\d+)\s*(?:ghant[ae]?|hr|hrs|hour|hours)", lower)
-        min_match = re.search(r"(\d+)\s*(?:min|mins|minute|minutes)", lower)
+    def _extract_duration(lower: str) -> int:
+        hr_match = _HOUR_RE.search(lower)
         if hr_match:
-            duration = max(30, min(480, int(hr_match.group(1)) * 60))
-        elif min_match:
-            duration = max(15, min(240, int(min_match.group(1))))
+            return max(30, min(480, int(hr_match.group(1)) * 60))
+        min_match = _MIN_RE.search(lower)
+        if min_match:
+            return max(15, min(240, int(min_match.group(1))))
+        return 60
 
-        # Accessibility & safety preferences
+    @staticmethod
+    def _extract_accessibility(lower: str, overrides: dict[str, Any]) -> tuple[list[str], bool, bool]:
         accessibility: list[str] = list(overrides.get("accessibility_needs") or [])
         female_pref = bool(overrides.get("female_helper_preferred", False))
-
-        if any(k in lower for k in ("wheelchair", "chair", "walking stick")):
-            if "wheelchair_access" not in accessibility:
-                accessibility.append("wheelchair_access")
-        if any(k in lower for k in ("sign language", "deaf", "mute", "ishara")):
-            if "sign_language" not in accessibility:
-                accessibility.append("sign_language")
+        if any(k in lower for k in ("wheelchair", "chair", "walking stick")) and "wheelchair_access" not in accessibility:
+            accessibility.append("wheelchair_access")
+        if any(k in lower for k in ("sign language", "deaf", "mute", "ishara")) and "sign_language" not in accessibility:
+            accessibility.append("sign_language")
         if any(k in lower for k in ("female", "mahila", "lady", "ladki", "dadi", "mother", "sister", "solo female")):
             female_pref = True
             if "female_helper" not in accessibility:
                 accessibility.append("female_helper")
-
-        # Vulnerability check (elderly age >= 60, child, disabled, alone)
-        age_match = re.search(r"\b(6\d|7\d|8\d|9\d)\s*(?:saal|yr|yrs|year|years)\b", lower)
         vulnerable = bool(
-            age_match
+            _AGE_RE.search(lower)
             or any(
                 k in lower
                 for k in (
@@ -270,26 +264,26 @@ class NeedInterpreterAI:
                 )
             )
         )
+        return accessibility, female_pref, vulnerable
 
-        # Dynamic tasks extraction
+    @classmethod
+    def _extract_slots(cls, text: str, need_type: str, overrides: dict[str, Any]) -> dict[str, Any]:
+        lower = text.lower()
+        duration = cls._extract_duration(lower)
+        accessibility, female_pref, vulnerable = cls._extract_accessibility(lower, overrides)
+
         tasks = list(NEED_DEFAULT_TASKS.get(need_type, ["On-site community assistance"]))
-        if "khana" in lower or "meal" in lower or "food" in lower:
-            if "Meal support" not in tasks:
-                tasks.insert(0, "Meal support")
-        if "dawai" in lower or "medicine" in lower or "tablet" in lower:
-            if "Medication reminder" not in tasks:
-                tasks.insert(0, "Medication reminder")
-        if "gir" in lower or "fell" in lower or "fall" in lower:
+        if any(k in lower for k in ("khana", "meal", "food")) and "Meal support" not in tasks:
+            tasks.insert(0, "Meal support")
+        if any(k in lower for k in ("dawai", "medicine", "tablet")) and "Medication reminder" not in tasks:
+            tasks.insert(0, "Medication reminder")
+        if any(k in lower for k in ("gir", "fell", "fall")):
             tasks = ["Immediate fall injury check", "First-aid stabilization", "Family & clinic escalation"]
-
-        # Skills extraction
-        if "gir" in lower or "fell" in lower or "fall" in lower:
             skills = ["first_aid", "elder_care"]
         else:
             skills = list(NEED_TO_SKILLS.get(need_type, ["first_aid"]))
-            if "first aid" in lower or "bleed" in lower or "pain" in lower:
-                if "first_aid" not in skills:
-                    skills.insert(0, "first_aid")
+            if any(k in lower for k in ("first aid", "bleed", "pain")) and "first_aid" not in skills:
+                skills.insert(0, "first_aid")
             if "wheelchair" in lower and "wheelchair_assist" not in skills:
                 skills.append("wheelchair_assist")
             if "sign" in lower and "sign_language" not in skills:
@@ -297,33 +291,23 @@ class NeedInterpreterAI:
             if female_pref and "female_companion" not in skills and need_type in ("elderly_care", "safety_escort"):
                 skills.append("female_companion")
 
-        # Language detection
-        lang = overrides.get("language_preference") or ""
-        if not lang:
-            hinglish_markers = ("hai", "hain", "ko", "ke", "ki", "mujhe", "meri", "mere", "chahiye", "sak", "ghar", "par")
-            if any(re.search(rf"\b{m}\b", lower) for m in hinglish_markers):
-                lang = "Hindi/English"
-            elif "tamil" in lower:
-                lang = "Tamil/English"
-            elif "bengali" in lower:
-                lang = "Bengali/English"
-            else:
-                lang = "English/Hindi"
-
-        # Radius & urgency hint
-        radius_km = float(overrides.get("radius_km") or (5.0 if need_type in ("medical_support", "disaster_relief") else 3.0))
+        lang = overrides.get("language_preference") or (
+            "Hindi/English" if _HINGLISH_RE.search(lower) else
+            "Tamil/English" if "tamil" in lower else
+            "Bengali/English" if "bengali" in lower else
+            "English/Hindi"
+        )
         urgency_hint = str(overrides.get("urgency_hint") or "normal").lower()
         if any(k in lower for k in ("turant", "immediately", "gir", "fell", "chest pain", "emergency", "sos", "bleeding", "fire", "attack", "unconscious")):
             urgency_hint = "emergency"
-        elif any(k in lower for k in ("aaj", "today", "kal subah", "urgent", "akeeli", "alone", "dawai", "hospital")):
-            if urgency_hint != "emergency":
-                urgency_hint = "urgent"
+        elif urgency_hint != "emergency" and any(k in lower for k in ("aaj", "today", "kal subah", "urgent", "akeeli", "alone", "dawai", "hospital")):
+            urgency_hint = "urgent"
 
         return {
             "tasks": tasks[:4],
             "skills_required": skills[:4],
             "duration_minutes": int(overrides.get("duration_minutes") or duration),
-            "radius_km": radius_km,
+            "radius_km": float(overrides.get("radius_km") or (5.0 if need_type in ("medical_support", "disaster_relief") else 3.0)),
             "language_preference": lang,
             "accessibility_needs": accessibility,
             "female_helper_preferred": female_pref,
@@ -333,7 +317,6 @@ class NeedInterpreterAI:
 
     def _try_llm_enrichment(self, text: str) -> dict[str, Any] | None:
         """Optionally enrich need extraction via Gemini or OpenAI REST API when configured."""
-        settings = get_settings()
         prompt = (
             "You are HumanNet Need Understanding AI. Extract JSON only with keys: "
             "need_type (one of elderly_care, medical_support, safety_escort, study_help, "
@@ -342,60 +325,18 @@ class NeedInterpreterAI:
             "skills_required (list), duration_minutes (int), female_helper_preferred (bool). "
             f"User request: {text}"
         )
-
-        if settings.gemini_api_key:
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
-            )
-            payload = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
-            }
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=6) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-                    raw_text = body["candidates"][0]["content"]["parts"][0]["text"]
-                    parsed = json.loads(raw_text)
-                    parsed["_provider"] = f"Gemini ({settings.gemini_model}) + Hybrid-AI"
-                    return parsed
-            except (urllib.error.URLError, KeyError, ValueError, TimeoutError):
-                return None
-
-        if settings.openai_api_key:
-            url = "https://api.openai.com/v1/chat/completions"
-            payload = {
-                "model": settings.openai_model,
-                "messages": [{"role": "user", "content": prompt}],
-                "response_format": {"type": "json_object"},
-                "temperature": 0.1,
-            }
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {settings.openai_api_key}",
-                    },
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=6) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-                    raw_text = body["choices"][0]["message"]["content"]
-                    parsed = json.loads(raw_text)
-                    parsed["_provider"] = f"OpenAI ({settings.openai_model}) + Hybrid-AI"
-                    return parsed
-            except (urllib.error.URLError, KeyError, ValueError, TimeoutError):
-                return None
-
-        return None
+        res = call_optional_llm(prompt, json_mode=True, temperature=0.1, timeout=5.0)
+        if not res:
+            return None
+        raw_text, provider = res
+        try:
+            parsed = json.loads(raw_text)
+        except ValueError:
+            return None
+        if not isinstance(parsed, dict):
+            return None
+        parsed["_provider"] = provider
+        return parsed
 
     def interpret(self, text: str, **overrides: Any) -> InterpretedNeed:
         """Analyze free-text or voice transcript into structured HumanNet request metadata."""

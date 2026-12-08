@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import json
+import re
 import sqlite3
-import urllib.error
-import urllib.request
 from typing import Any
 
+from humannet.ai.llm_client import call_optional_llm
 from humannet.ai.matchmaking import haversine_km
-from humannet.config import get_settings
 from humannet.database import parse_json_field
-from humannet.services.location_service import is_in_same_area
+from humannet.services.location_service import bounding_box_coords, is_in_same_area
+
+_SECURITY_QUERY_RE = re.compile(r"\b(?:pin|otp|scam|fraud|safe|security|verify|doorstep)\b")
 
 
 class HumanNetAssistantAI:
@@ -29,16 +29,27 @@ class HumanNetAssistantAI:
 
     def _area_snapshot(self, conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, Any]:
         """Gather real-time Captains, nearby resources, and latest mission for the signed-in user."""
+        u_lat = float(user.get("lat", 28.6139))
+        u_lng = float(user.get("lng", 77.2090))
+        min_lat, max_lat, min_lng, max_lng = bounding_box_coords(u_lat, u_lng, 30.0)
+        user_city = str(user.get("city") or "").strip()
+
         helpers_rows = conn.execute(
-            "SELECT id, name, humannet_code, role, city, district, state, pincode, area_name, lat, lng, is_available, skills, trust_score "
-            "FROM users WHERE role IN ('helper', 'responder')"
+            """
+            SELECT id, name, humannet_code, role, city, district, state, pincode, area_name,
+                   lat, lng, is_available, skills, trust_score
+            FROM users
+            WHERE role IN ('helper', 'responder')
+              AND ((lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?) OR city = ?)
+            """,
+            (min_lat, max_lat, min_lng, max_lng, user_city),
         ).fetchall()
 
         area_captains: list[dict[str, Any]] = []
         for h in helpers_rows:
             hd = dict(h)
             if is_in_same_area(user, hd, max_radius_km=25.0):
-                dist = round(haversine_km(float(user["lat"]), float(user["lng"]), float(hd["lat"]), float(hd["lng"])), 2)
+                dist = round(haversine_km(u_lat, u_lng, float(hd["lat"]), float(hd["lng"])), 2)
                 area_captains.append({
                     "name": hd["name"],
                     "code": hd["humannet_code"],
@@ -49,17 +60,23 @@ class HumanNetAssistantAI:
                 })
         area_captains.sort(key=lambda x: (not x["is_available"], x["distance_km"]))
 
-        res_rows = conn.execute("SELECT * FROM community_resources").fetchall()
+        res_rows = conn.execute(
+            """
+            SELECT name, category, phone, address, city, lat, lng
+            FROM community_resources
+            WHERE (lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?) OR LOWER(city) = LOWER(?)
+            """,
+            (min_lat, max_lat, min_lng, max_lng, user_city),
+        ).fetchall()
         nearby_resources: list[dict[str, Any]] = []
         for r in res_rows:
-            rd = dict(r)
-            dist = round(haversine_km(float(user["lat"]), float(user["lng"]), float(rd["lat"]), float(rd["lng"])), 2)
-            if dist <= 30.0 or (rd.get("city", "").lower() == str(user.get("city") or "").lower()):
+            dist = round(haversine_km(u_lat, u_lng, float(r["lat"]), float(r["lng"])), 2)
+            if dist <= 30.0 or (r["city"].lower() == user_city.lower()):
                 nearby_resources.append({
-                    "name": rd["name"],
-                    "category": rd["category"],
-                    "phone": rd["phone"],
-                    "address": rd["address"],
+                    "name": r["name"],
+                    "category": r["category"],
+                    "phone": r["phone"],
+                    "address": r["address"],
                     "distance_km": dist,
                 })
         nearby_resources.sort(key=lambda x: x["distance_km"])
@@ -89,10 +106,6 @@ class HumanNetAssistantAI:
 
     def _try_llm_reply(self, query: str, user: dict[str, Any], snapshot: dict[str, Any]) -> str | None:
         """Optional fast LLM enrichment if Gemini/OpenAI key is configured."""
-        settings = get_settings()
-        if not (settings.gemini_api_key or settings.openai_api_key):
-            return None
-
         system_ctx = (
             "You are HumanNet.AI Assistant — fast, accurate, safety-first. "
             f"User: {user.get('name')} ({user.get('role')}), Location: {user.get('city')}, "
@@ -100,66 +113,114 @@ class HumanNetAssistantAI:
             f"Area Captains available: {len([c for c in snapshot['captains'] if c['is_available']])}. "
             "Never ask for OTP/PIN/money. Reply concisely in the user's language (English or Hinglish)."
         )
+        res = call_optional_llm(query, system_prompt=system_ctx, temperature=0.2, max_tokens=220, timeout=4.0)
+        return res[0] if res else None
 
-        if settings.gemini_api_key:
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
+    @staticmethod
+    def _reply_first_aid(lower: str) -> dict[str, Any]:
+        if any(k in lower for k in ("chest", "heart", "breath", "cpr", "unconscious", "behosh")):
+            reply = (
+                "CRITICAL EMERGENCY STEPS:\n"
+                "1. Call 112 / 108 immediately & press the red SOS button in HumanNet.\n"
+                "2. Keep the person lying flat or in recovery position; loosen tight clothing.\n"
+                "3. If unresponsive & not breathing, start Chest Compressions (100-120/min, center of chest).\n"
+                "4. Do NOT give water or food to an unconscious person."
             )
-            payload = {
-                "contents": [{"parts": [{"text": f"{system_ctx}\n\nUser Question: {query}"}]}],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 220},
-            }
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-                    return body["candidates"][0]["content"]["parts"][0]["text"].strip()
-            except (urllib.error.URLError, KeyError, ValueError, TimeoutError):
-                return None
+        elif any(k in lower for k in ("bleed", "khoon", "cut", "fracture", "fall", "gir")):
+            reply = (
+                "FALL / INJURY FIRST-AID:\n"
+                "1. Press the Red SOS button or submit a Medical Support request so nearby verified Captains are alerted.\n"
+                "2. For bleeding: apply firm, direct pressure using a clean cloth.\n"
+                "3. If suspected head/neck/spine injury after a fall, do NOT move the person unnecessarily.\n"
+                "4. Keep them warm and monitor breathing until Captain / 108 ambulance arrives."
+            )
+        else:
+            reply = (
+                "FIRST-AID QUICK GUIDE:\n"
+                "• Burns: Cool under running water for 10-20 mins (no ice/toothpaste).\n"
+                "• Choking: Perform 5 back blows + 5 abdominal thrusts (Heimlich).\n"
+                "• Fainting: Lay flat, elevate legs slightly, ensure fresh air.\n"
+                "• Always trigger HumanNet SOS or dial 112 / 108 for urgent medical responders."
+            )
+        return {
+            "ok": True,
+            "reply": reply,
+            "intent": "emergency_first_aid",
+            "provider": "HumanNet-Fast-Safety-AI",
+            "suggestions": ["Trigger SOS Help", "Nearest Hospital", "Area Captains"],
+        }
 
-        if settings.openai_api_key:
-            url = "https://api.openai.com/v1/chat/completions"
-            payload = {
-                "model": settings.openai_model,
-                "messages": [
-                    {"role": "system", "content": system_ctx},
-                    {"role": "user", "content": query},
-                ],
-                "temperature": 0.2,
-                "max_tokens": 220,
-            }
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {settings.openai_api_key}",
-                    },
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=4) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-                    return body["choices"][0]["message"]["content"].strip()
-            except (urllib.error.URLError, KeyError, ValueError, TimeoutError):
-                return None
+    @staticmethod
+    def _reply_captains(
+        city: str,
+        loc_str: str,
+        captains: list[dict[str, Any]],
+        online_caps: list[dict[str, Any]],
+        hinglish: bool,
+    ) -> dict[str, Any]:
+        if online_caps:
+            top_list = "; ".join(f"{c['name']} ({c['code']}, {c['distance_km']} km, ★{c['trust_score']})" for c in online_caps[:3])
+            reply = (
+                f"{city} ({loc_str}) me abhi {len(online_caps)} verified Captain(s) active hain (total {len(captains)} in area): {top_list}. "
+                "Sirf aapke area ke hi Captains ko aapki request aur SMS alert dikhega."
+                if hinglish
+                else f"There are {len(online_caps)} active verified Captain(s) in your area ({loc_str}): {top_list}. Only Captains inside your local area receive your alerts."
+            )
+        else:
+            reply = (
+                f"Abhi {loc_str} ke andar koi active Captain available nahi mila. Aap 'Become Captain' se area Captain onboard kar sakte hain ya GPS ON karke apna exact zone update karein."
+                if hinglish
+                else f"No active Captains are currently registered in {loc_str}. Turn ON GPS to update your exact zone or onboard a local Captain in your district/pincode."
+            )
+        return {
+            "ok": True,
+            "reply": reply,
+            "intent": "area_captains",
+            "provider": "HumanNet-Live-Area-AI",
+            "suggestions": ["Create Help Request", "How 4-digit PIN works?", "Check my GPS location"],
+        }
 
-        return None
+    @staticmethod
+    def _reply_resources(city: str, loc_str: str, resources: list[dict[str, Any]]) -> dict[str, Any]:
+        if resources:
+            top_r = "; ".join(f"{r['name']} [{r['category']}] ({r['distance_km']} km, Ph: {r['phone']})" for r in resources[:3])
+            reply = f"Nearest verified hubs near {city}: {top_r}. Open 'Map, SMS & IoT' tab to view pins on the street map."
+        else:
+            reply = f"No pre-seeded hubs found within 30 km of {loc_str}. For immediate emergency dial 112 (Police/Medical) or 108 (Ambulance)."
+        return {
+            "ok": True,
+            "reply": reply,
+            "intent": "nearby_resources",
+            "provider": "HumanNet-Live-Area-AI",
+            "suggestions": ["Area Captains", "Emergency First-Aid", "How SOS works?"],
+        }
+
+    @staticmethod
+    def _reply_security(user: dict[str, Any], latest: dict[str, Any] | None) -> dict[str, Any]:
+        pin_note = ""
+        if latest and user.get("role") not in ("helper", "responder"):
+            pin_val = latest.get("start_pin_plain") or "Pending Captain Accept"
+            pin_note = f" Your latest Request #{latest['id']} ({latest['status']}) Start-Help PIN is: {pin_val}."
+        reply = (
+            "Doorstep 4-Digit PIN & Security Rules:\n"
+            "1. When a Captain accepts your request, you get a secret 4-digit PIN via SMS (hidden from the Captain).\n"
+            "2. Share that PIN ONLY in person at your doorstep so the Captain can start active help.\n"
+            "3. Never share OTPs, passwords, or advance UPI/cash — Safety Guardian AI automatically blocks scams & masks phone numbers."
+            + pin_note
+        )
+        return {
+            "ok": True,
+            "reply": reply,
+            "intent": "pin_and_security",
+            "provider": "HumanNet-Field-Shield-AI",
+            "suggestions": ["Area Captains", "How to request help?", "Check my GPS location"],
+        }
 
     def answer(self, conn: sqlite3.Connection, user: dict[str, Any], query: str) -> dict[str, Any]:
         """Return a fast, accurate, context-aware reply and suggested follow-up chips."""
         q = (query or "").strip()
         if not q:
-            return {
-                "ok": False,
-                "error": "Please enter a question for the AI Assistant.",
-            }
+            return {"ok": False, "error": "Please enter a question for the AI Assistant."}
 
         lower = q.lower()
         hinglish = self._is_hinglish(q)
@@ -170,106 +231,20 @@ class HumanNetAssistantAI:
         latest = snap["latest_request"]
 
         city = user.get("city") or "your area"
-        district = user.get("district") or ""
-        state = user.get("state") or ""
-        pincode = user.get("pincode") or ""
-        loc_str = ", ".join(p for p in (city, district, state, pincode) if p)
+        loc_str = ", ".join(p for p in (city, user.get("district") or "", user.get("state") or "", user.get("pincode") or "") if p)
 
-        # 1. Medical / First-Aid / Emergency Safety
         if any(k in lower for k in ("chest pain", "heart", "breath", "unconscious", "behosh", "cpr", "bleed", "khoon", "burn", "choking", "fall", "gir ", "fracture", "first aid", "first-aid")):
-            if any(k in lower for k in ("chest", "heart", "breath", "cpr", "unconscious", "behosh")):
-                reply = (
-                    "CRITICAL EMERGENCY STEPS:\n"
-                    "1. Call 112 / 108 immediately & press the red SOS button in HumanNet.\n"
-                    "2. Keep the person lying flat or in recovery position; loosen tight clothing.\n"
-                    "3. If unresponsive & not breathing, start Chest Compressions (100-120/min, center of chest).\n"
-                    "4. Do NOT give water or food to an unconscious person."
-                )
-            elif any(k in lower for k in ("bleed", "khoon", "cut", "fracture", "fall", "gir")):
-                reply = (
-                    "FALL / INJURY FIRST-AID:\n"
-                    "1. Press the Red SOS button or submit a Medical Support request so nearby verified Captains are alerted.\n"
-                    "2. For bleeding: apply firm, direct pressure using a clean cloth.\n"
-                    "3. If suspected head/neck/spine injury after a fall, do NOT move the person unnecessarily.\n"
-                    "4. Keep them warm and monitor breathing until Captain / 108 ambulance arrives."
-                )
-            else:
-                reply = (
-                    "FIRST-AID QUICK GUIDE:\n"
-                    "• Burns: Cool under running water for 10-20 mins (no ice/toothpaste).\n"
-                    "• Choking: Perform 5 back blows + 5 abdominal thrusts (Heimlich).\n"
-                    "• Fainting: Lay flat, elevate legs slightly, ensure fresh air.\n"
-                    "• Always trigger HumanNet SOS or dial 112 / 108 for urgent medical responders."
-                )
-            return {
-                "ok": True,
-                "reply": reply,
-                "intent": "emergency_first_aid",
-                "provider": "HumanNet-Fast-Safety-AI",
-                "suggestions": ["Trigger SOS Help", "Nearest Hospital", "Area Captains"],
-            }
+            return self._reply_first_aid(lower)
 
-        # 2. Area Captains / Availability
         if any(k in lower for k in ("captain", "helper", "responder", "kitne", "available", "nearby", "area me", "paas")):
-            if online_caps:
-                top_list = "; ".join(f"{c['name']} ({c['code']}, {c['distance_km']} km, ★{c['trust_score']})" for c in online_caps[:3])
-                reply = (
-                    f"{city} ({loc_str}) me abhi {len(online_caps)} verified Captain(s) active hain (total {len(captains)} in area): {top_list}. "
-                    "Sirf aapke area ke hi Captains ko aapki request aur SMS alert dikhega."
-                    if hinglish
-                    else f"There are {len(online_caps)} active verified Captain(s) in your area ({loc_str}): {top_list}. Only Captains inside your local area receive your alerts."
-                )
-            else:
-                reply = (
-                    f"Abhi {loc_str} ke andar koi active Captain available nahi mila. Aap 'Become Captain' se area Captain onboard kar sakte hain ya GPS ON karke apna exact zone update karein."
-                    if hinglish
-                    else f"No active Captains are currently registered in {loc_str}. Turn ON GPS to update your exact zone or onboard a local Captain in your district/pincode."
-                )
-            return {
-                "ok": True,
-                "reply": reply,
-                "intent": "area_captains",
-                "provider": "HumanNet-Live-Area-AI",
-                "suggestions": ["Create Help Request", "How 4-digit PIN works?", "Check my GPS location"],
-            }
+            return self._reply_captains(city, loc_str, captains, online_caps, hinglish)
 
-        # 3. Nearest Hospital / Police / Pharmacy / Shelter
         if any(k in lower for k in ("hospital", "clinic", "police", "pharmacy", "dawai", "blood", "shelter", "kiosk", "resource")):
-            if resources:
-                top_r = "; ".join(f"{r['name']} [{r['category']}] ({r['distance_km']} km, Ph: {r['phone']})" for r in resources[:3])
-                reply = f"Nearest verified hubs near {city}: {top_r}. Open 'Map, SMS & IoT' tab to view pins on the street map."
-            else:
-                reply = f"No pre-seeded hubs found within 30 km of {loc_str}. For immediate emergency dial 112 (Police/Medical) or 108 (Ambulance)."
-            return {
-                "ok": True,
-                "reply": reply,
-                "intent": "nearby_resources",
-                "provider": "HumanNet-Live-Area-AI",
-                "suggestions": ["Area Captains", "Emergency First-Aid", "How SOS works?"],
-            }
+            return self._reply_resources(city, loc_str, resources)
 
-        # 4. PIN / Security / Scam / Verification
-        if any(k in lower for k in ("pin", "otp", "scam", "fraud", "safe", "security", "verify", "doorstep")):
-            pin_note = ""
-            if latest and user.get("role") not in ("helper", "responder"):
-                pin_val = latest.get("start_pin_plain") or "Pending Captain Accept"
-                pin_note = f" Your latest Request #{latest['id']} ({latest['status']}) Start-Help PIN is: {pin_val}."
-            reply = (
-                "Doorstep 4-Digit PIN & Security Rules:\n"
-                "1. When a Captain accepts your request, you get a secret 4-digit PIN via SMS (hidden from the Captain).\n"
-                "2. Share that PIN ONLY in person at your doorstep so the Captain can start active help.\n"
-                "3. Never share OTPs, passwords, or advance UPI/cash — Safety Guardian AI automatically blocks scams & masks phone numbers."
-                + pin_note
-            )
-            return {
-                "ok": True,
-                "reply": reply,
-                "intent": "pin_and_security",
-                "provider": "HumanNet-Field-Shield-AI",
-                "suggestions": ["Area Captains", "How to request help?", "Check my GPS location"],
-            }
+        if _SECURITY_QUERY_RE.search(lower):
+            return self._reply_security(user, latest)
 
-        # 5. GPS / Location / City Change
         if any(k in lower for k in ("gps", "location", "city", "district", "state", "pincode", "map", "track")):
             gps_state = "ON (Live Tracking)" if user.get("gps_enabled") else "OFF"
             reply = (
@@ -285,7 +260,6 @@ class HumanNetAssistantAI:
                 "suggestions": ["Area Captains", "Nearest Hospital", "How 4-digit PIN works?"],
             }
 
-        # 6. How to Request / SMS / General App Help
         if any(k in lower for k in ("request", "help", "madad", "kaise", "how", "sms", "offline", "create", "status")):
             req_status = f" Your latest request #{latest['id']} is currently {latest['status']}." if latest else ""
             reply = (
@@ -304,7 +278,6 @@ class HumanNetAssistantAI:
                 "suggestions": ["Area Captains", "How 4-digit PIN works?", "First-aid tips"],
             }
 
-        # 7. Optional LLM reply if configured
         llm_reply = self._try_llm_reply(q, user, snap)
         if llm_reply:
             return {
@@ -315,7 +288,6 @@ class HumanNetAssistantAI:
                 "suggestions": ["Area Captains", "Nearest Hospital", "How 4-digit PIN works?"],
             }
 
-        # 8. Fast accurate default summary tailored to user's area
         return {
             "ok": True,
             "reply": (

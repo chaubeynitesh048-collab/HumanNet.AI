@@ -1,0 +1,46 @@
+"""Pre-seeded offline Pan-India city/district coordinate hubs for zero-latency geocoding."""
+
+from __future__ import annotations
+
+from typing import Any
+
+INDIA_LOCATION_HUBS: dict[str, dict[str, Any]] = {
+    "delhi": {"city": "Delhi", "district": "New Delhi", "state": "Delhi", "country": "India", "pincode": "110001", "lat": 28.6280, "lng": 77.2185, "area": "Connaught Place, New Delhi"},
+    "new delhi": {"city": "Delhi", "district": "New Delhi", "state": "Delhi", "country": "India", "pincode": "110001", "lat": 28.6139, "lng": 77.2090, "area": "Central Delhi"},
+    "banaras": {"city": "Banaras", "district": "Varanasi", "state": "Uttar Pradesh", "country": "India", "pincode": "221001", "lat": 25.3025, "lng": 82.9945, "area": "Godowlia / Sigra, Banaras"},
+    "varanasi": {"city": "Banaras", "district": "Varanasi", "state": "Uttar Pradesh", "country": "India", "pincode": "221001", "lat": 25.3025, "lng": 82.9945, "area": "Godowlia / Sigra, Varanasi"},
+    "lucknow": {"city": "Lucknow", "district": "Lucknow", "state": "Uttar Pradesh", "country": "India", "pincode": "226001", "lat": 26.8467, "lng": 80.9462, "area": "Hazratganj, Lucknow"},
+    "mumbai": {"city": "Mumbai", "district": "Mumbai City", "state": "Maharashtra", "country": "India", "pincode": "400001", "lat": 19.0760, "lng": 72.8777, "area": "Dadar / Fort, Mumbai"},
+    "bengaluru": {"city": "Bengaluru", "district": "Bengaluru Urban", "state": "Karnataka", "country": "India", "pincode": "560001", "lat": 12.9716, "lng": 77.5946, "area": "MG Road, Bengaluru"},
+    "bangalore": {"city": "Bengaluru", "district": "Bengaluru Urban", "state": "Karnataka", "country": "India", "pincode": "560001", "lat": 12.9716, "lng": 77.5946, "area": "MG Road, Bengaluru"},
+    "hyderabad": {"city": "Hyderabad", "district": "Hyderabad", "state": "Telangana", "country": "India", "pincode": "500001", "lat": 17.3850, "lng": 78.4867, "area": "Abids, Hyderabad"},
+    "chennai": {"city": "Chennai", "district": "Chennai", "state": "Tamil Nadu", "country": "India", "pincode": "600001", "lat": 13.0827, "lng": 80.2707, "area": "George Town, Chennai"},
+    "kolkata": {"city": "Kolkata", "district": "Kolkata", "state": "West Bengal", "country": "India", "pincode": "700001", "lat": 22.5726, "lng": 88.3639, "area": "Esplanade, Kolkata"},
+    "pune": {"city": "Pune", "district": "Pune", "state": "Maharashtra", "country": "India", "pincode": "411001", "lat": 18.5204, "lng": 73.8567, "area": "Shivajinagar, Pune"},
+    "jaipur": {"city": "Jaipur", "district": "Jaipur", "state": "Rajasthan", "country": "India", "pincode": "302001", "lat": 26.9124, "lng": 75.7873, "area": "MI Road, Jaipur"},
+    "ahmedabad": {"city": "Ahmedabad", "district": "Ahmedabad", "state": "Gujarat", "country": "India", "pincode": "380001", "lat": 23.0225, "lng": 72.5714, "area": "Lal Darwaja, Ahmedabad"},
+    "patna": {"city": "Patna", "district": "Patna", "state": "Bihar", "country": "India", "pincode": "800001", "lat": 25.5941, "lng": 85.1376, "area": "Gandhi Maidan, Patna"},
+    "bhopal": {"city": "Bhopal", "district": "Bhopal", "state": "Madhya Pradesh", "country": "India", "pincode": "462001", "lat": 23.2599, "lng": 77.4126, "area": "MP Nagar, Bhopal"},
+    "indore": {"city": "Indore", "district": "Indore", "state": "Madhya Pradesh", "country": "India", "pincode": "452001", "lat": 22.7196, "lng": 75.8577, "area": "Rajwada, Indore"},
+    "chandigarh": {"city": "Chandigarh", "district": "Chandigarh", "state": "Chandigarh", "country": "India", "pincode": "160001", "lat": 30.7333, "lng": 76.7794, "area": "Sector 17, Chandigarh"},
+    "kanpur": {"city": "Kanpur", "district": "Kanpur Nagar", "state": "Uttar Pradesh", "country": "India", "pincode": "208001", "lat": 26.4499, "lng": 80.3319, "area": "Civil Lines, Kanpur"},
+    "prayagraj": {"city": "Prayagraj", "district": "Prayagraj", "state": "Uttar Pradesh", "country": "India", "pincode": "211001", "lat": 25.4358, "lng": 81.8463, "area": "Civil Lines, Prayagraj"},
+    "allahabad": {"city": "Prayagraj", "district": "Prayagraj", "state": "Uttar Pradesh", "country": "India", "pincode": "211001", "lat": 25.4358, "lng": 81.8463, "area": "Civil Lines, Prayagraj"},
+    "agra": {"city": "Agra", "district": "Agra", "state": "Uttar Pradesh", "country": "India", "pincode": "282001", "lat": 27.1767, "lng": 78.0081, "area": "Sadar Bazaar, Agra"},
+    "noida": {"city": "Noida", "district": "Gautam Buddha Nagar", "state": "Uttar Pradesh", "country": "India", "pincode": "201301", "lat": 28.5355, "lng": 77.3910, "area": "Sector 18, Noida"},
+    "gurugram": {"city": "Gurugram", "district": "Gurugram", "state": "Haryana", "country": "India", "pincode": "122001", "lat": 28.4595, "lng": 77.0266, "area": "Cyber City, Gurugram"},
+    "gurgaon": {"city": "Gurugram", "district": "Gurugram", "state": "Haryana", "country": "India", "pincode": "122001", "lat": 28.4595, "lng": 77.0266, "area": "Cyber City, Gurugram"},
+    "surat": {"city": "Surat", "district": "Surat", "state": "Gujarat", "country": "India", "pincode": "395001", "lat": 21.1702, "lng": 72.8311, "area": "Athwa, Surat"},
+    "nagpur": {"city": "Nagpur", "district": "Nagpur", "state": "Maharashtra", "country": "India", "pincode": "440001", "lat": 21.1458, "lng": 79.0882, "area": "Sitabuldi, Nagpur"},
+    "ranchi": {"city": "Ranchi", "district": "Ranchi", "state": "Jharkhand", "country": "India", "pincode": "834001", "lat": 23.3441, "lng": 85.3096, "area": "Main Road, Ranchi"},
+    "guwahati": {"city": "Guwahati", "district": "Kamrup Metropolitan", "state": "Assam", "country": "India", "pincode": "781001", "lat": 26.1445, "lng": 91.7362, "area": "Pan Bazaar, Guwahati"},
+    "bhubaneswar": {"city": "Bhubaneswar", "district": "Khordha", "state": "Odisha", "country": "India", "pincode": "751001", "lat": 20.2961, "lng": 85.8245, "area": "Master Canteen, Bhubaneswar"},
+    "kochi": {"city": "Kochi", "district": "Ernakulam", "state": "Kerala", "country": "India", "pincode": "682001", "lat": 9.9312, "lng": 76.2673, "area": "Ernakulam, Kochi"},
+    "thiruvananthapuram": {"city": "Thiruvananthapuram", "district": "Thiruvananthapuram", "state": "Kerala", "country": "India", "pincode": "695001", "lat": 8.5241, "lng": 76.9366, "area": "Statue Junction, Trivandrum"},
+    "dehradun": {"city": "Dehradun", "district": "Dehradun", "state": "Uttarakhand", "country": "India", "pincode": "248001", "lat": 30.3165, "lng": 78.0322, "area": "Clock Tower, Dehradun"},
+    "shimla": {"city": "Shimla", "district": "Shimla", "state": "Himachal Pradesh", "country": "India", "pincode": "171001", "lat": 31.1048, "lng": 77.1734, "area": "Mall Road, Shimla"},
+    "amritsar": {"city": "Amritsar", "district": "Amritsar", "state": "Punjab", "country": "India", "pincode": "143001", "lat": 31.6340, "lng": 74.8723, "area": "Hall Bazaar, Amritsar"},
+    "srinagar": {"city": "Srinagar", "district": "Srinagar", "state": "Jammu and Kashmir", "country": "India", "pincode": "190001", "lat": 34.0837, "lng": 74.7973, "area": "Lal Chowk, Srinagar"},
+    "raipur": {"city": "Raipur", "district": "Raipur", "state": "Chhattisgarh", "country": "India", "pincode": "492001", "lat": 21.2514, "lng": 81.6296, "area": "Shastri Chowk, Raipur"},
+    "visakhapatnam": {"city": "Visakhapatnam", "district": "Visakhapatnam", "state": "Andhra Pradesh", "country": "India", "pincode": "530001", "lat": 17.6868, "lng": 83.2185, "area": "MVP Colony, Visakhapatnam"},
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -9,6 +10,15 @@ from datetime import datetime, timezone
 from typing import Any, Iterator
 
 from flask import current_app, g
+
+_ALLOWED_MIGRATION_TABLES = frozenset({"users", "help_requests", "community_resources"})
+_SAFE_SQL_IDENT = frozenset({
+    "country", "state", "district", "pincode",
+    "TEXT NOT NULL DEFAULT 'India'",
+    "TEXT NOT NULL DEFAULT 'Delhi'",
+    "TEXT NOT NULL DEFAULT 'New Delhi'",
+    "TEXT NOT NULL DEFAULT '110001'",
+})
 
 
 SCHEMA_SQL = """
@@ -205,13 +215,57 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def hash_identifier(value: str) -> str:
+    """Return a truncated SHA-256 hex digest for privacy-preserving identifier indexing."""
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+def log_sms(
+    conn: sqlite3.Connection,
+    *,
+    direction: str = "OUTBOUND",
+    recipient_user_id: int | None,
+    recipient_role: str,
+    recipient_name: str,
+    sender_phone_masked: str,
+    raw_sms: str,
+    reply_sms: str,
+    request_id: int | None = None,
+    created_at: str | None = None,
+) -> None:
+    """Insert an SMS dispatch or inbound log entry into `sms_logs`."""
+    conn.execute(
+        """
+        INSERT INTO sms_logs (
+            direction, recipient_user_id, recipient_role, recipient_name,
+            sender_phone_masked, raw_sms, reply_sms, request_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            direction,
+            recipient_user_id,
+            recipient_role,
+            recipient_name,
+            sender_phone_masked,
+            raw_sms,
+            reply_sms,
+            request_id,
+            created_at or utc_now(),
+        ),
+    )
+
+
 def get_connection(db_path: str) -> sqlite3.Connection:
-    """Create a configured SQLite connection with row dictionary access."""
+    """Create a configured SQLite connection with row dictionary access and tuned PRAGMAs."""
     conn = sqlite3.connect(db_path, check_same_thread=False, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
     conn.execute("PRAGMA synchronous = NORMAL;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
+    conn.execute("PRAGMA cache_size = -16000;")
+    conn.execute("PRAGMA mmap_size = 67108864;")
+    conn.execute("PRAGMA busy_timeout = 10000;")
     return conn
 
 
@@ -246,13 +300,33 @@ def db_session(db_path: str) -> Iterator[sqlite3.Connection]:
 
 def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
     """Add a missing column safely for seamless schema upgrades on existing DB files."""
+    if table not in _ALLOWED_MIGRATION_TABLES:
+        raise ValueError(f"Unsupported migration table: {table}")
+    if column not in _SAFE_SQL_IDENT or definition not in _SAFE_SQL_IDENT:
+        raise ValueError(f"Unsupported column migration: {column}")
     existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
     if column not in existing:
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+INDEX_STATEMENTS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_raw ON users(phone_raw)",
+    "CREATE INDEX IF NOT EXISTS idx_users_humannet_code ON users(humannet_code)",
+    "CREATE INDEX IF NOT EXISTS idx_users_role_avail_loc ON users(role, is_available, gps_enabled, lat, lng)",
+    "CREATE INDEX IF NOT EXISTS idx_mobile_otps_phone_id ON mobile_otps(phone_raw, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_requests_status_loc ON help_requests(status, lat, lng)",
+    "CREATE INDEX IF NOT EXISTS idx_requests_requester ON help_requests(requester_id, guardian_id, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_requests_helper ON help_requests(assigned_helper_id, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_messages_request_id ON messages(request_id, id ASC)",
+    "CREATE INDEX IF NOT EXISTS idx_alerts_request_status ON emergency_alerts(request_id, status, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_sms_recipient ON sms_logs(recipient_user_id, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_resources_cat_city ON community_resources(category, city)",
+    "CREATE INDEX IF NOT EXISTS idx_reports_status ON safety_reports(status, id DESC)",
+)
+
+
 def init_db(db_path: str) -> None:
-    """Initialize all database tables and apply non-destructive migrations."""
+    """Initialize all database tables, indexes, and non-destructive migrations."""
     with db_session(db_path) as conn:
         conn.executescript(SCHEMA_SQL)
         for table in ("users", "help_requests", "community_resources"):
@@ -260,7 +334,8 @@ def init_db(db_path: str) -> None:
             _ensure_column(conn, table, "state", "TEXT NOT NULL DEFAULT 'Delhi'")
             _ensure_column(conn, table, "district", "TEXT NOT NULL DEFAULT 'New Delhi'")
             _ensure_column(conn, table, "pincode", "TEXT NOT NULL DEFAULT '110001'")
-        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_raw ON users(phone_raw)")
+        for stmt in INDEX_STATEMENTS:
+            conn.execute(stmt)
 
 
 def parse_json_field(raw: Any, default: Any = None) -> Any:

@@ -1,0 +1,307 @@
+  <!-- AUTHENTICATION PORTAL GATE -->
+  <div id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title">
+    <div class="auth-card glass">
+      <div class="auth-brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <circle cx="18" cy="18" r="16" stroke="url(#authGrad)" stroke-width="2.5"/>
+            <path d="M11 19.5C11 15.5 14 12.5 18 12.5C22 12.5 25 15.5 25 19.5" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="18" cy="18" r="3.5" fill="#10B981"/>
+            <defs>
+              <linearGradient id="authGrad" x1="2" y1="2" x2="34" y2="34">
+                <stop stop-color="#38BDF8"/>
+                <stop offset="1" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <div id="auth-dialog-title" class="brand-title">HumanNet<span class="accent">.AI</span></div>
+          <div class="brand-sub">Persistent Zero-Trust Portal • Pan-India &amp; Global GPS Ready</div>
+        </div>
+      </div>
+
+      <div class="portal-tabs" role="tablist" aria-label="Login Role Portals">
+        <button type="button" role="tab" id="portal-tab-requester" aria-controls="portal-requester" aria-selected="true" tabindex="0" class="portal-tab active" data-portal="requester" data-action="switch-portal" data-arg="requester">Requester / Family</button>
+        <button type="button" role="tab" id="portal-tab-captain" aria-controls="portal-captain" aria-selected="false" tabindex="-1" class="portal-tab" data-portal="captain" data-action="switch-portal" data-arg="captain">Captain / Responder</button>
+        <button type="button" role="tab" id="portal-tab-admin" aria-controls="portal-admin" aria-selected="false" tabindex="-1" class="portal-tab" data-portal="admin" data-action="switch-portal" data-arg="admin">Authority Admin</button>
+      </div>
+
+      <!-- 1. REQUESTER PORTAL -->
+      <div id="portal-requester" class="portal-pane active" role="tabpanel" aria-labelledby="portal-tab-requester" aria-hidden="false">
+        <div class="submode-row">
+          <button type="button" class="chip-btn active-chip" id="req-tab-login" data-action="req-submode" data-arg="login">Sign In</button>
+          <button type="button" class="chip-btn" id="req-tab-signup" data-action="req-submode" data-arg="signup">Sign Up (Permanent Account)</button>
+          <button type="button" class="chip-btn warn" id="req-tab-forgot" data-action="req-submode" data-arg="forgot">Forgot Password</button>
+        </div>
+
+        <form id="req-login-form" data-submit="login" data-portal="requester">
+          <div class="form-group">
+            <label for="req-login-phone">Mobile Number (10 digits)</label>
+            <input id="req-login-phone" type="tel" autocomplete="tel" required placeholder="e.g., 9811009910 or your registered number" />
+          </div>
+          <div class="form-group">
+            <label for="req-login-pw">Password</label>
+            <input id="req-login-pw" type="password" autocomplete="current-password" required placeholder="Enter password" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Sign In as Requester / Family</button>
+          <div class="form-row" style="margin-top:0.5rem;">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="fill-demo" data-arg="requester_banaras">Demo Banaras (Suman)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="fill-demo" data-arg="requester_delhi">Demo Delhi (Ramesh)</button>
+          </div>
+        </form>
+
+        <form id="req-signup-form" class="hidden" data-submit="requester-signup">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="req-su-name">Full Name</label>
+              <input id="req-su-name" type="text" required placeholder="e.g., Rohan Gupta" />
+            </div>
+            <div class="form-group">
+              <label for="req-su-role">Account Type</label>
+              <select id="req-su-role">
+                <option value="requester">Requester</option>
+                <option value="family_guardian">Family Guardian</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="loc-fieldset">
+            <div class="loc-fieldset-head">
+              <strong>Your Full Location (Saved Permanently)</strong>
+              <button type="button" class="btn btn-xs btn-primary" data-action="autofill-gps" data-arg="req-su">Detect Exact GPS</button>
+            </div>
+            <input type="hidden" id="req-su-lat" />
+            <input type="hidden" id="req-su-lng" />
+            <div class="form-row">
+              <div class="form-group">
+                <label for="req-su-country">Country</label>
+                <input id="req-su-country" type="text" list="country-list" value="India" required placeholder="e.g., India" />
+              </div>
+              <div class="form-group">
+                <label for="req-su-state">State</label>
+                <input id="req-su-state" type="text" list="india-states-list" required placeholder="e.g., Uttar Pradesh, Maharashtra" />
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="req-su-district">District</label>
+                <input id="req-su-district" type="text" required placeholder="e.g., Varanasi, Pune" />
+              </div>
+              <div class="form-group">
+                <label for="req-su-city">City / Town / Area</label>
+                <input id="req-su-city" type="text" required placeholder="e.g., Jaipur, Patna" />
+              </div>
+              <div class="form-group">
+                <label for="req-su-pincode">Pincode</label>
+                <input id="req-su-pincode" type="text" required maxlength="10" placeholder="6-digit Pincode" />
+              </div>
+            </div>
+            <small id="req-su-gps-status" class="muted" aria-live="polite"></small>
+          </div>
+
+          <div class="form-group">
+            <label for="req-su-phone">Mobile Number (Unique &amp; Permanent — OTP Required)</label>
+            <div class="pin-input-row">
+              <input id="req-su-phone" type="tel" required placeholder="10-digit mobile (1 account per number)" />
+              <button type="button" class="btn btn-ghost btn-sm" data-action="send-signup-otp" data-arg="req-su-phone" data-arg2="req-su-otp-banner">Send OTP</button>
+            </div>
+            <div id="req-su-otp-banner" class="sms-terminal hidden" style="margin-top:0.4rem;"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="req-su-otp">6-Digit Mobile OTP</label>
+              <input id="req-su-otp" type="text" required maxlength="6" placeholder="Enter OTP" />
+            </div>
+            <div class="form-group">
+              <label for="req-su-pw">Create Password (6+ chars)</label>
+              <input id="req-su-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 chars" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-emerald btn-full">Verify Mobile &amp; Save Account Permanently</button>
+        </form>
+
+        <div id="req-forgot-box" class="hidden">
+          <div class="form-group">
+            <label for="fp-phone">Registered Mobile Number</label>
+            <input id="fp-phone" type="tel" placeholder="9811004102" />
+          </div>
+          <div class="form-group hidden" id="fp-code-wrap">
+            <label for="fp-code">HumanNet Code (Optional for Captain / Admin)</label>
+            <input id="fp-code" type="text" placeholder="HN-CAP-907" />
+          </div>
+          <button type="button" class="btn btn-ghost btn-full" data-action="send-forgot-otp">Send Reset OTP via SMS</button>
+          <div id="fp-otp-step" class="hidden" style="margin-top:0.75rem;">
+            <div id="fp-otp-banner" class="sms-terminal" style="margin-bottom:0.6rem;"></div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="fp-otp-input">6-Digit Reset OTP</label>
+                <input id="fp-otp-input" type="text" placeholder="6-digit OTP" />
+              </div>
+              <div class="form-group">
+                <label for="fp-new-pw">New Password (6+ chars)</label>
+                <input id="fp-new-pw" type="password" placeholder="New password" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-full" style="margin-top:0.5rem;" data-action="confirm-reset-pw">Reset Password</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. CAPTAIN / RESPONDER PORTAL -->
+      <div id="portal-captain" class="portal-pane" role="tabpanel" aria-labelledby="portal-tab-captain" aria-hidden="true">
+        <div class="submode-row">
+          <button type="button" class="chip-btn active-chip" id="cap-tab-login" data-action="cap-submode" data-arg="login">Captain Sign In</button>
+          <button type="button" class="chip-btn" id="cap-tab-register" data-action="cap-submode" data-arg="register">Become Captain (ID + OTP)</button>
+          <button type="button" class="chip-btn warn" data-action="cap-submode" data-arg="forgot">Forgot Password</button>
+        </div>
+
+        <form id="cap-login-form" data-submit="login" data-portal="captain">
+          <div class="form-group">
+            <label for="cap-login-code">Captain HumanNet Code (Optional if signing in by Mobile + Password)</label>
+            <input id="cap-login-code" type="text" placeholder="e.g., HN-CAP-907 (optional)" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cap-login-phone">Mobile Number</label>
+              <input id="cap-login-phone" type="tel" required placeholder="9811009901" />
+            </div>
+            <div class="form-group">
+              <label for="cap-login-pw">Password</label>
+              <input id="cap-login-pw" type="password" required placeholder="Captain password" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Unlock Captain Profile &amp; Duty Hub</button>
+          <div class="form-row" style="margin-top:0.5rem;">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="fill-demo" data-arg="captain_banaras">Demo Banaras (HN-CAP-907)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="fill-demo" data-arg="captain_delhi">Demo Delhi (HN-CAP-901)</button>
+          </div>
+        </form>
+
+        <form id="cap-register-form" class="hidden" data-submit="captain-register">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cg-name">Full Legal Name</label>
+              <input id="cg-name" type="text" required placeholder="e.g., Dr. Neha Kapoor" />
+            </div>
+            <div class="form-group">
+              <label for="cg-gender">Gender</label>
+              <select id="cg-gender">
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+                <option value="any">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="loc-fieldset">
+            <div class="loc-fieldset-head">
+              <strong>Captain Service Location (Any City/District/Pincode)</strong>
+              <button type="button" class="btn btn-xs btn-primary" data-action="autofill-gps" data-arg="cg">Detect Exact GPS</button>
+            </div>
+            <input type="hidden" id="cg-lat" />
+            <input type="hidden" id="cg-lng" />
+            <div class="form-row">
+              <div class="form-group">
+                <label for="cg-country">Country</label>
+                <input id="cg-country" type="text" list="country-list" value="India" required placeholder="e.g., India" />
+              </div>
+              <div class="form-group">
+                <label for="cg-state">State</label>
+                <input id="cg-state" type="text" list="india-states-list" required placeholder="e.g., Rajasthan, Bihar" />
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="cg-district">District</label>
+                <input id="cg-district" type="text" required placeholder="District" />
+              </div>
+              <div class="form-group">
+                <label for="cg-city">City / Area</label>
+                <input id="cg-city" type="text" required placeholder="City / Town" />
+              </div>
+              <div class="form-group">
+                <label for="cg-pincode">Pincode</label>
+                <input id="cg-pincode" type="text" required maxlength="10" placeholder="6-digit Pincode" />
+              </div>
+            </div>
+            <small id="cg-gps-status" class="muted" aria-live="polite"></small>
+          </div>
+
+          <div class="form-group">
+            <label for="cg-phone">Mobile Number (Unique &amp; Permanent — OTP Required)</label>
+            <div class="pin-input-row">
+              <input id="cg-phone" type="tel" required placeholder="10-digit mobile" />
+              <button type="button" class="btn btn-ghost btn-sm" data-action="send-signup-otp" data-arg="cg-phone" data-arg2="cg-otp-banner">Send OTP</button>
+            </div>
+            <div id="cg-otp-banner" class="sms-terminal hidden" style="margin-top:0.4rem;"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cg-otp">6-Digit Mobile OTP</label>
+              <input id="cg-otp" type="text" required maxlength="6" placeholder="Enter OTP" />
+            </div>
+            <div class="form-group">
+              <label for="cg-pw">Password (6+ chars)</label>
+              <input id="cg-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Captain password" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cg-id-type">Govt ID Proof Type</label>
+              <select id="cg-id-type">
+                <option value="Aadhaar">Aadhaar Card (12 digits)</option>
+                <option value="PAN">PAN Card (ABCDE1234F)</option>
+                <option value="Driving License">Driving License</option>
+                <option value="Voter ID">Voter ID</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="cg-id-num">ID Proof Number (Stored Masked)</label>
+              <input id="cg-id-num" type="text" required placeholder="12-digit Aadhaar or PAN" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="cg-id-doc">Upload Govt ID Proof Scan</label>
+              <input id="cg-id-doc" type="file" accept=".pdf,.png,.jpg,.jpeg" required />
+            </div>
+            <div class="form-group">
+              <label for="cg-skills">Skills (comma separated)</label>
+              <input id="cg-skills" type="text" value="first_aid, elder_care, female_companion" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label class="checkbox-pill"><input type="checkbox" id="cg-selfie" required /><span>Live Selfie Liveness Confirmed</span></label>
+            <label class="checkbox-pill"><input type="checkbox" id="cg-police" checked /><span>Police Clearance Consent</span></label>
+          </div>
+          <button type="submit" class="btn btn-emerald btn-full">Verify ID + Mobile &amp; Create Permanent Captain Account</button>
+          <div id="cg-result" class="sms-terminal hidden"></div>
+        </form>
+      </div>
+
+      <!-- 3. AUTHORITY ADMIN PORTAL -->
+      <div id="portal-admin" class="portal-pane" role="tabpanel" aria-labelledby="portal-tab-admin" aria-hidden="true">
+        <form data-submit="login" data-portal="admin">
+          <div class="form-group">
+            <label for="adm-login-code">Authority HumanNet Code</label>
+            <input id="adm-login-code" type="text" required placeholder="e.g., HN-ADM-001" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="adm-login-phone">Mobile Number</label>
+              <input id="adm-login-phone" type="tel" required placeholder="9811000001" />
+            </div>
+            <div class="form-group">
+              <label for="adm-login-pw">Password</label>
+              <input id="adm-login-pw" type="password" required placeholder="Admin password" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Unlock Authority Command Dashboard</button>
+          <button type="button" class="btn btn-ghost btn-full" style="margin-top:0.5rem;" data-action="fill-demo" data-arg="admin">Use Demo Admin (HN-ADM-001)</button>
+        </form>
+      </div>
+
+      <div id="auth-error" class="guardian-alert hidden" role="alert" aria-live="assertive" style="margin-top:0.75rem;"></div>
+    </div>
+  </div>

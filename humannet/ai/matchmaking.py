@@ -47,9 +47,156 @@ class MatchmakingAI:
     }
 
     def get_weights(self, risk_tier: str) -> dict[str, float]:
+        """Return dynamic matchmaking weights tuned for the request's risk tier."""
         if risk_tier in ("RED", "ORANGE"):
             return dict(self.HIGH_RISK_WEIGHTS)
         return dict(self.BASE_WEIGHTS)
+
+    @staticmethod
+    def _is_eligible(
+        helper: dict[str, Any],
+        req_lat: float,
+        req_lng: float,
+        effective_radius: float,
+        female_pref: bool,
+        risk_tier: str,
+    ) -> tuple[bool, float]:
+        """Check availability, GPS, verification, gender preference, and local radius."""
+        if helper.get("role") not in ("helper", "responder"):
+            return False, 0.0
+        if not bool(helper.get("is_available", 1)) or not bool(helper.get("gps_enabled", 1)):
+            return False, 0.0
+        if risk_tier in ("RED", "ORANGE") and not bool(helper.get("gov_id_verified", 0)):
+            return False, 0.0
+        helper_gender = str(helper.get("gender") or "any").lower()
+        if female_pref and helper_gender != "female":
+            return False, 0.0
+
+        dist_km = round(
+            haversine_km(req_lat, req_lng, float(helper.get("lat", req_lat)), float(helper.get("lng", req_lng))),
+            2,
+        )
+        return (dist_km <= effective_radius), dist_km
+
+    @staticmethod
+    def _compute_factors(
+        helper: dict[str, Any],
+        *,
+        dist_km: float,
+        effective_radius: float,
+        req_skills: set[str],
+        helper_skills: set[str],
+        req_lang_tokens: set[str],
+        helper_langs: set[str],
+        risk_tier: str,
+    ) -> dict[str, float]:
+        """Compute normalized `[0, 1]` scores for the six matchmaking dimensions."""
+        distance_score = max(0.0, 1.0 - (dist_km / max(effective_radius, 1.0)))
+        if req_skills:
+            overlap = len(req_skills.intersection(helper_skills))
+            skill_score = min(1.0, overlap / len(req_skills))
+            if overlap == 0 and risk_tier == "RED" and "first_aid" in helper_skills:
+                skill_score = 0.75
+        else:
+            skill_score = 0.8
+
+        resp_min = float(helper.get("response_time_min", 5.0))
+        availability_score = max(0.2, min(1.0, 1.0 - (resp_min - 1.5) / 12.0))
+        trust_score = round((float(helper.get("trust_score", 4.5)) / 5.0) * 0.65 + (float(helper.get("reliability_pct", 95.0)) / 100.0) * 0.35, 4)
+        lang_overlap = len(req_lang_tokens.intersection(helper_langs))
+        language_score = min(1.0, 0.4 + 0.6 * (lang_overlap / max(len(req_lang_tokens), 1)))
+        safety_score = (
+            (0.20 if helper.get("phone_verified") else 0.0)
+            + (0.25 if helper.get("gov_id_verified") else 0.0)
+            + (0.20 if helper.get("selfie_verified") else 0.0)
+            + (0.25 if helper.get("police_verified") else 0.0)
+            + (0.10 if helper.get("safety_gear_checked", 1) else 0.0)
+        )
+        return {
+            "distance": distance_score,
+            "skill": skill_score,
+            "availability": availability_score,
+            "trust": trust_score,
+            "language": language_score,
+            "safety": safety_score,
+        }
+
+    def _score_candidate(
+        self,
+        helper: dict[str, Any],
+        *,
+        req_lat: float,
+        req_lng: float,
+        effective_radius: float,
+        req_skills: set[str],
+        req_lang_tokens: set[str],
+        female_pref: bool,
+        risk_tier: str,
+        weights: dict[str, float],
+    ) -> dict[str, Any] | None:
+        """Validate eligibility and compute weighted score for a single Captain."""
+        eligible, dist_km = self._is_eligible(helper, req_lat, req_lng, effective_radius, female_pref, risk_tier)
+        if not eligible:
+            return None
+
+        skills_list = parse_json_field(helper.get("skills"))
+        languages_list = parse_json_field(helper.get("languages"))
+        factors = self._compute_factors(
+            helper,
+            dist_km=dist_km,
+            effective_radius=effective_radius,
+            req_skills=req_skills,
+            helper_skills=set(skills_list),
+            req_lang_tokens=req_lang_tokens,
+            helper_langs={str(lang).lower() for lang in languages_list},
+            risk_tier=risk_tier,
+        )
+        total_score = sum(weights[k] * factors[k] for k in weights)
+        eta_minutes = max(2, int(round(dist_km * 3.2 + float(helper.get("response_time_min", 5.0)) * 0.5)))
+
+        rationale_parts = [f"{dist_km} km away (~{eta_minutes} min ETA)"]
+        matched_skills = req_skills.intersection(skills_list)
+        if matched_skills:
+            rationale_parts.append(f"Matched skills: {', '.join(sorted(matched_skills))}")
+        if helper.get("police_verified"):
+            rationale_parts.append("Police & Govt ID Verified")
+        if female_pref and str(helper.get("gender") or "").lower() == "female":
+            rationale_parts.append("Female safety preference matched")
+
+        return {
+            "helper_id": helper["id"],
+            "name": helper["name"],
+            "humannet_code": helper.get("humannet_code", ""),
+            "role": helper["role"],
+            "gender": helper["gender"],
+            "city": helper.get("city", "Delhi"),
+            "area_name": helper["area_name"],
+            "phone_masked": helper["phone_masked"],
+            "safety_tag_id": helper.get("safety_tag_id", ""),
+            "distance_km": dist_km,
+            "eta_minutes": eta_minutes,
+            "trust_score": helper["trust_score"],
+            "reliability_pct": helper["reliability_pct"],
+            "completed_requests": helper["completed_requests"],
+            "response_time_min": helper["response_time_min"],
+            "availability_window": helper["availability_window"],
+            "skills": skills_list,
+            "certifications": parse_json_field(helper.get("certifications")),
+            "languages": languages_list,
+            "verification": {
+                "phone_verified": bool(helper.get("phone_verified")),
+                "gov_id_verified": bool(helper.get("gov_id_verified", 0)),
+                "gov_id_type": helper.get("gov_id_type", ""),
+                "gov_id_number_masked": helper.get("gov_id_number_masked", ""),
+                "selfie_verified": bool(helper.get("selfie_verified")),
+                "police_verified": bool(helper.get("police_verified")),
+                "safety_gear_checked": bool(helper.get("safety_gear_checked", 1)),
+            },
+            "match_score": round(total_score * 100, 1),
+            "weights_used": weights,
+            "factor_breakdown": {k: round(v * 100, 1) for k, v in factors.items()},
+            "rationale": " | ".join(rationale_parts),
+        }
 
     def rank_helpers(
         self,
@@ -68,126 +215,23 @@ class MatchmakingAI:
         risk_tier = str(request_data.get("risk_tier") or "GREEN").upper()
 
         weights = self.get_weights(risk_tier)
-        ranked: list[dict[str, Any]] = []
-
-        # Allow local metro radius up to 12 km for RED/requested radius, never cross-city (e.g. Delhi <-> Banaras)
         effective_radius = max(radius_km, 8.0) if risk_tier == "RED" else max(radius_km, 5.0)
 
+        ranked: list[dict[str, Any]] = []
         for helper in candidates:
-            if helper.get("role") not in ("helper", "responder"):
-                continue
-            if not bool(helper.get("is_available", 1)):
-                continue
-            if not bool(helper.get("gps_enabled", 1)):
-                continue
-
-            gov_verified = bool(helper.get("gov_id_verified", 0))
-            if risk_tier in ("RED", "ORANGE") and not gov_verified:
-                continue
-
-            helper_gender = str(helper.get("gender") or "any").lower()
-            if female_pref and helper_gender != "female":
-                continue
-
-            h_lat = float(helper.get("lat", req_lat))
-            h_lng = float(helper.get("lng", req_lng))
-            dist_km = round(haversine_km(req_lat, req_lng, h_lat, h_lng), 2)
-
-            if dist_km > effective_radius:
-                continue
-
-            distance_score = max(0.0, 1.0 - (dist_km / max(effective_radius, 1.0)))
-
-            helper_skills = set(parse_json_field(helper.get("skills")))
-            if req_skills:
-                overlap = len(req_skills.intersection(helper_skills))
-                skill_score = min(1.0, overlap / len(req_skills))
-                if overlap == 0 and risk_tier == "RED" and "first_aid" in helper_skills:
-                    skill_score = 0.75
-            else:
-                skill_score = 0.8
-
-            resp_min = float(helper.get("response_time_min", 5.0))
-            availability_score = max(0.2, min(1.0, 1.0 - (resp_min - 1.5) / 12.0))
-
-            trust_raw = float(helper.get("trust_score", 4.5)) / 5.0
-            rel_raw = float(helper.get("reliability_pct", 95.0)) / 100.0
-            trust_score = round((trust_raw * 0.65) + (rel_raw * 0.35), 4)
-
-            helper_langs = {str(l).lower() for l in parse_json_field(helper.get("languages"))}
-            lang_overlap = len(req_lang_tokens.intersection(helper_langs))
-            language_score = min(1.0, 0.4 + 0.6 * (lang_overlap / max(len(req_lang_tokens), 1)))
-
-            safety_parts = [
-                0.20 if helper.get("phone_verified") else 0.0,
-                0.25 if gov_verified else 0.0,
-                0.20 if helper.get("selfie_verified") else 0.0,
-                0.25 if helper.get("police_verified") else 0.0,
-                0.10 if helper.get("safety_gear_checked", 1) else 0.0,
-            ]
-            safety_score = sum(safety_parts)
-
-            total_score = (
-                weights["distance"] * distance_score
-                + weights["skill"] * skill_score
-                + weights["availability"] * availability_score
-                + weights["trust"] * trust_score
-                + weights["language"] * language_score
-                + weights["safety"] * safety_score
+            scored = self._score_candidate(
+                helper,
+                req_lat=req_lat,
+                req_lng=req_lng,
+                effective_radius=effective_radius,
+                req_skills=req_skills,
+                req_lang_tokens=req_lang_tokens,
+                female_pref=female_pref,
+                risk_tier=risk_tier,
+                weights=weights,
             )
-            match_pct = round(total_score * 100, 1)
-            eta_minutes = max(2, int(round(dist_km * 3.2 + resp_min * 0.5)))
-
-            rationale_parts = [f"{dist_km} km away (~{eta_minutes} min ETA)"]
-            if req_skills.intersection(helper_skills):
-                matched_sk = ", ".join(sorted(req_skills.intersection(helper_skills)))
-                rationale_parts.append(f"Matched skills: {matched_sk}")
-            if helper.get("police_verified"):
-                rationale_parts.append("Police & Govt ID Verified")
-            if female_pref and helper_gender == "female":
-                rationale_parts.append("Female safety preference matched")
-
-            ranked.append({
-                "helper_id": helper["id"],
-                "name": helper["name"],
-                "humannet_code": helper.get("humannet_code", ""),
-                "role": helper["role"],
-                "gender": helper["gender"],
-                "city": helper.get("city", "Delhi"),
-                "area_name": helper["area_name"],
-                "phone_masked": helper["phone_masked"],
-                "safety_tag_id": helper.get("safety_tag_id", ""),
-                "distance_km": dist_km,
-                "eta_minutes": eta_minutes,
-                "trust_score": helper["trust_score"],
-                "reliability_pct": helper["reliability_pct"],
-                "completed_requests": helper["completed_requests"],
-                "response_time_min": helper["response_time_min"],
-                "availability_window": helper["availability_window"],
-                "skills": parse_json_field(helper.get("skills")),
-                "certifications": parse_json_field(helper.get("certifications")),
-                "languages": parse_json_field(helper.get("languages")),
-                "verification": {
-                    "phone_verified": bool(helper.get("phone_verified")),
-                    "gov_id_verified": gov_verified,
-                    "gov_id_type": helper.get("gov_id_type", ""),
-                    "gov_id_number_masked": helper.get("gov_id_number_masked", ""),
-                    "selfie_verified": bool(helper.get("selfie_verified")),
-                    "police_verified": bool(helper.get("police_verified")),
-                    "safety_gear_checked": bool(helper.get("safety_gear_checked", 1)),
-                },
-                "match_score": match_pct,
-                "weights_used": weights,
-                "factor_breakdown": {
-                    "distance": round(distance_score * 100, 1),
-                    "skill": round(skill_score * 100, 1),
-                    "availability": round(availability_score * 100, 1),
-                    "trust": round(trust_score * 100, 1),
-                    "language": round(language_score * 100, 1),
-                    "safety": round(safety_score * 100, 1),
-                },
-                "rationale": " | ".join(rationale_parts),
-            })
+            if scored is not None:
+                ranked.append(scored)
 
         ranked.sort(key=lambda item: item["match_score"], reverse=True)
         return ranked[:top_k]

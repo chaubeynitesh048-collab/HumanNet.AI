@@ -1,0 +1,33 @@
+  <!-- FLOATING FAST AI HELP ASSISTANT WIDGET -->
+  <div id="ai-assistant-root" class="ai-assistant-root">
+    <div id="ai-chat-box" class="ai-chat-box glass hidden" role="dialog" aria-hidden="true" aria-label="HumanNet AI Help Assistant">
+      <div class="ai-chat-header">
+        <div>
+          <div class="ai-chat-title">HumanNet AI Assistant</div>
+          <div class="ai-chat-sub">Fast &amp; Accurate • English / Hinglish</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="close-ai-chat" aria-label="Close AI Assistant">Close</button>
+      </div>
+      <div id="ai-chat-messages" class="ai-chat-messages" aria-live="polite">
+        <div class="ai-msg bot">
+          Namaste! Ask me about Captains in your area, exact GPS tracking, 4-digit PIN safety, nearest hospital/police, or emergency first-aid.
+        </div>
+      </div>
+      <div class="ai-quick-chips">
+        <button type="button" class="chip-btn" data-action="ask-ai" data-arg="Mere area me kitne Captains hain?">Area Captains?</button>
+        <button type="button" class="chip-btn" data-action="ask-ai" data-arg="Nearest hospital and police station">Hospital / Police</button>
+        <button type="button" class="chip-btn" data-action="ask-ai" data-arg="How does 4-digit PIN work?">4-Digit PIN?</button>
+        <button type="button" class="chip-btn danger" data-action="ask-ai" data-arg="First aid emergency steps">First-Aid</button>
+      </div>
+      <form class="ai-chat-form" data-submit="ai-chat">
+        <label for="ai-chat-input" class="sr-only">Ask AI Assistant</label>
+        <input id="ai-chat-input" type="text" placeholder="Ask anything (Hindi/Hinglish/English)..." autocomplete="off" />
+        <button type="submit" class="btn btn-primary btn-sm">Ask</button>
+      </form>
+    </div>
+
+    <button type="button" id="ai-chat-fab" class="ai-chat-fab" data-action="toggle-ai-chat" aria-expanded="false" aria-controls="ai-chat-box">
+      <span class="ai-fab-dot" aria-hidden="true"></span>
+      <span>AI Help Assistant</span>
+    </button>
+  </div>

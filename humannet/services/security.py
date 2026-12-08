@@ -11,7 +11,8 @@ from typing import Any
 
 from humannet.ai.matchmaking import haversine_km
 from humannet.config import get_settings
-from humannet.database import parse_json_field, utc_now
+from humannet.database import log_sms, parse_json_field, utc_now
+from humannet.services.location_service import bounding_box_coords
 
 
 class SecurityService:
@@ -19,6 +20,7 @@ class SecurityService:
 
     @staticmethod
     def hash_pin(pin: str) -> str:
+        """Return HMAC-SHA256 hex digest of a 4-digit Start-Help PIN."""
         secret = get_settings().secret_key.encode("utf-8")
         return hmac.new(secret, pin.encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -30,6 +32,7 @@ class SecurityService:
 
     @staticmethod
     def generate_share_token(request_id: int) -> str:
+        """Generate a unique Family Circle live-tracking token for a request."""
         return f"HN-LIVE-{request_id}-{secrets.token_hex(3).upper()}"
 
     @staticmethod
@@ -67,6 +70,43 @@ class SecurityService:
         }
 
     @classmethod
+    def _handle_valid_pin(cls, conn: sqlite3.Connection, req: sqlite3.Row, request_id: int, helper_id: int, now: str) -> dict[str, Any]:
+        conn.execute(
+            """
+            UPDATE help_requests
+            SET pin_verified = 1, status = 'IN_PROGRESS', last_checkin_at = ?, checkin_status = 'OK', updated_at = ?
+            WHERE id = ?
+            """,
+            (now, now, request_id),
+        )
+        requester = conn.execute("SELECT id, name, phone_masked FROM users WHERE id = ?", (req["requester_id"],)).fetchone()
+        captain = conn.execute("SELECT name, humannet_code FROM users WHERE id = ?", (helper_id,)).fetchone()
+        if requester:
+            sms_text = (
+                f"HumanNet SafeStart #{request_id}: Doorstep PIN verified! "
+                f"Captain {captain['name'] if captain else 'Helper'} ({captain['humannet_code'] if captain else 'HN-CAP'}) "
+                f"has started active help. Live GPS & SOS protection ON."
+            )[:160]
+            log_sms(
+                conn,
+                recipient_user_id=requester["id"],
+                recipient_role="requester",
+                recipient_name=requester["name"],
+                sender_phone_masked=requester["phone_masked"],
+                raw_sms="PIN_VERIFIED_START",
+                reply_sms=sms_text,
+                request_id=request_id,
+                created_at=now,
+            )
+        conn.commit()
+        return {
+            "ok": True,
+            "status": "IN_PROGRESS",
+            "pin_verified": True,
+            "message": "Doorstep PIN matched! Active help enabled & Live Safety Trip started.",
+        }
+
+    @classmethod
     def verify_start_pin(
         cls,
         conn: sqlite3.Connection,
@@ -74,10 +114,7 @@ class SecurityService:
         helper_id: int,
         submitted_pin: str,
     ) -> dict[str, Any]:
-        """
-        HumanNet Doorstep Start-Help PIN verification.
-        Captain must enter the Requester's 4-digit secret PIN at the doorstep to enable active work.
-        """
+        """Verify Captain's 4-digit doorstep Start-Help PIN and lock after repeated failures."""
         req = conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone()
         if not req:
             return {"ok": False, "error": "Request not found", "code": 404}
@@ -88,55 +125,16 @@ class SecurityService:
 
         max_attempts = get_settings().max_pin_attempts
         if req["pin_attempts"] >= max_attempts:
-            return {
-                "ok": False,
-                "error": "PIN locked after maximum failed attempts. Security team alerted.",
-                "locked": True,
-                "code": 423,
-            }
+            return {"ok": False, "error": "PIN locked after maximum failed attempts. Security team alerted.", "locked": True, "code": 423}
 
         clean_pin = (submitted_pin or "").strip()
         expected_hash = req["start_pin_hash"] or ""
-        is_valid = bool(clean_pin) and hmac.compare_digest(cls.hash_pin(clean_pin), expected_hash)
         now = utc_now()
-
-        if is_valid:
-            conn.execute(
-                """
-                UPDATE help_requests
-                SET pin_verified = 1, status = 'IN_PROGRESS', last_checkin_at = ?, checkin_status = 'OK', updated_at = ?
-                WHERE id = ?
-                """,
-                (now, now, request_id),
-            )
-            requester = conn.execute("SELECT id, name, phone_masked FROM users WHERE id = ?", (req["requester_id"],)).fetchone()
-            captain = conn.execute("SELECT name, humannet_code FROM users WHERE id = ?", (helper_id,)).fetchone()
-            if requester:
-                sms_text = (
-                    f"HumanNet SafeStart #{request_id}: Doorstep PIN verified! "
-                    f"Captain {captain['name'] if captain else 'Helper'} ({captain['humannet_code'] if captain else 'HN-CAP'}) "
-                    f"has started active help. Live GPS & SOS protection ON."
-                )[:160]
-                conn.execute(
-                    """
-                    INSERT INTO sms_logs (direction, recipient_user_id, recipient_role, recipient_name, sender_phone_masked, raw_sms, reply_sms, request_id, created_at)
-                    VALUES ('OUTBOUND', ?, 'requester', ?, ?, 'PIN_VERIFIED_START', ?, ?, ?)
-                    """,
-                    (requester["id"], requester["name"], requester["phone_masked"], sms_text, request_id, now),
-                )
-            conn.commit()
-            return {
-                "ok": True,
-                "status": "IN_PROGRESS",
-                "pin_verified": True,
-                "message": "Doorstep PIN matched! Active help enabled & Live Safety Trip started.",
-            }
+        if clean_pin and hmac.compare_digest(cls.hash_pin(clean_pin), expected_hash):
+            return cls._handle_valid_pin(conn, req, request_id, helper_id, now)
 
         attempts = int(req["pin_attempts"]) + 1
-        conn.execute(
-            "UPDATE help_requests SET pin_attempts = ?, updated_at = ? WHERE id = ?",
-            (attempts, now, request_id),
-        )
+        conn.execute("UPDATE help_requests SET pin_attempts = ?, updated_at = ? WHERE id = ?", (attempts, now, request_id))
         locked = attempts >= max_attempts
         if locked:
             conn.execute(
@@ -144,13 +142,7 @@ class SecurityService:
                 INSERT INTO safety_reports (request_id, reporter_id, reported_user_id, category, description, anonymous, severity, status, created_at)
                 VALUES (?, ?, ?, 'PIN_BRUTE_FORCE', ?, 0, 'CRITICAL', 'OPEN', ?)
                 """,
-                (
-                    request_id,
-                    req["requester_id"],
-                    helper_id,
-                    f"Captain failed Doorstep Start-Help PIN {attempts} times. Session locked automatically.",
-                    now,
-                ),
+                (request_id, req["requester_id"], helper_id, f"Captain failed Doorstep Start-Help PIN {attempts} times. Session locked automatically.", now),
             )
         conn.commit()
         return {
@@ -162,6 +154,56 @@ class SecurityService:
             "error": "Invalid 4-digit Start-Help PIN." if not locked else "Max PIN attempts reached; security alert logged.",
             "code": 423 if locked else 401,
         }
+
+    @staticmethod
+    def _find_nearby_sos_responders(conn: sqlite3.Connection, eff_lat: float, eff_lng: float, radius: float) -> list[dict[str, Any]]:
+        min_lat, max_lat, min_lng, max_lng = bounding_box_coords(eff_lat, eff_lng, radius)
+        responders = conn.execute(
+            """
+            SELECT id, name, humannet_code, lat, lng, phone_masked, skills
+            FROM users
+            WHERE role IN ('responder', 'helper')
+              AND gov_id_verified = 1
+              AND is_available = 1
+              AND lat BETWEEN ? AND ?
+              AND lng BETWEEN ? AND ?
+            """,
+            (min_lat, max_lat, min_lng, max_lng),
+        ).fetchall()
+        nearby: list[dict[str, Any]] = []
+        for resp in responders:
+            dist = round(haversine_km(eff_lat, eff_lng, float(resp["lat"]), float(resp["lng"])), 2)
+            if dist <= radius:
+                nearby.append({
+                    "id": resp["id"],
+                    "name": resp["name"],
+                    "humannet_code": resp["humannet_code"],
+                    "distance_km": dist,
+                    "eta_minutes": max(2, int(round(dist * 2.8))),
+                    "phone_masked": resp["phone_masked"],
+                    "first_aid": "first_aid" in parse_json_field(resp["skills"]),
+                })
+        nearby.sort(key=lambda r: (not r["first_aid"], r["distance_km"]))
+        return nearby[:4]
+
+    @staticmethod
+    def _collect_sos_contacts(conn: sqlite3.Connection, req: sqlite3.Row, requester: sqlite3.Row | None) -> list[dict[str, str]]:
+        contacts: list[dict[str, str]] = []
+        if requester and requester["emergency_contact_name"]:
+            contacts.append({
+                "name": requester["emergency_contact_name"],
+                "phone_masked": requester["emergency_contact_phone"],
+                "channel": "Emergency SMS + Priority Call",
+            })
+        if req["guardian_id"]:
+            guardian = conn.execute("SELECT name, phone_masked FROM users WHERE id = ?", (req["guardian_id"],)).fetchone()
+            if guardian:
+                contacts.append({
+                    "name": f"{guardian['name']} (Family Guardian)",
+                    "phone_masked": guardian["phone_masked"],
+                    "channel": "Live Guardian SOS Feed + SMS",
+                })
+        return contacts
 
     @classmethod
     def trigger_sos(
@@ -181,45 +223,12 @@ class SecurityService:
         eff_lng = float(lng if lng is not None else req["lng"])
         now = utc_now()
 
-        requester = conn.execute("SELECT * FROM users WHERE id = ?", (req["requester_id"],)).fetchone()
-        responders = conn.execute(
-            "SELECT id, name, humannet_code, role, lat, lng, phone_masked, gov_id_verified, skills FROM users WHERE role IN ('responder', 'helper') AND gov_id_verified = 1 AND is_available = 1"
-        ).fetchall()
-
-        radius = get_settings().sos_escalation_radius_km
-        nearby_responders: list[dict[str, Any]] = []
-        for resp in responders:
-            dist = round(haversine_km(eff_lat, eff_lng, float(resp["lat"]), float(resp["lng"])), 2)
-            if dist <= radius:
-                skills = parse_json_field(resp["skills"])
-                nearby_responders.append({
-                    "id": resp["id"],
-                    "name": resp["name"],
-                    "humannet_code": resp["humannet_code"],
-                    "distance_km": dist,
-                    "eta_minutes": max(2, int(round(dist * 2.8))),
-                    "phone_masked": resp["phone_masked"],
-                    "first_aid": "first_aid" in skills,
-                })
-        nearby_responders.sort(key=lambda r: (not r["first_aid"], r["distance_km"]))
-        nearby_responders = nearby_responders[:4]
-
-        contacts: list[dict[str, str]] = []
-        if requester and requester["emergency_contact_name"]:
-            contacts.append({
-                "name": requester["emergency_contact_name"],
-                "phone_masked": requester["emergency_contact_phone"],
-                "channel": "Emergency SMS + Priority Call",
-            })
-        if req["guardian_id"]:
-            guardian = conn.execute("SELECT id, name, phone_masked FROM users WHERE id = ?", (req["guardian_id"],)).fetchone()
-            if guardian:
-                contacts.append({
-                    "name": f"{guardian['name']} (Family Guardian)",
-                    "phone_masked": guardian["phone_masked"],
-                    "channel": "Live Guardian SOS Feed + SMS",
-                })
-
+        requester = conn.execute(
+            "SELECT id, name, phone_masked, emergency_contact_name, emergency_contact_phone FROM users WHERE id = ?",
+            (req["requester_id"],),
+        ).fetchone()
+        nearby_responders = cls._find_nearby_sos_responders(conn, eff_lat, eff_lng, get_settings().sos_escalation_radius_km)
+        contacts = cls._collect_sos_contacts(conn, req, requester)
         official_services = [
             {"service": "National Emergency Dispatch (112)", "status": "DISPATCH_PACKET_SENT"},
             {"service": "Medical Ambulance (108)", "status": "STANDBY_ALERTED"},
@@ -227,11 +236,7 @@ class SecurityService:
         ]
 
         conn.execute(
-            """
-            UPDATE help_requests
-            SET status = 'SOS_ESCALATED', risk_tier = 'RED', checkin_status = 'SOS', updated_at = ?
-            WHERE id = ?
-            """,
+            "UPDATE help_requests SET status = 'SOS_ESCALATED', risk_tier = 'RED', checkin_status = 'SOS', updated_at = ? WHERE id = ?",
             (now, request_id),
         )
         cur = conn.execute(
@@ -241,47 +246,24 @@ class SecurityService:
                 notified_contacts, official_services, lat, lng, status, created_at
             ) VALUES (?, ?, 'RED', ?, ?, ?, ?, ?, 'ACTIVE', ?)
             """,
-            (
-                request_id,
-                trigger_source,
-                json.dumps(nearby_responders),
-                json.dumps(contacts),
-                json.dumps(official_services),
-                eff_lat,
-                eff_lng,
-                now,
-            ),
+            (request_id, trigger_source, json.dumps(nearby_responders), json.dumps(contacts), json.dumps(official_services), eff_lat, eff_lng, now),
         )
 
-        # Broadcast SMS alerts to nearby responders and emergency contact
         for resp in nearby_responders[:2]:
             sms_resp = (
                 f"SOS ALERT #{request_id} ({req['area_name']}): {req['beneficiary_name']} needs IMMEDIATE help! "
                 f"GPS:{eff_lat:.4f},{eff_lng:.4f} Dist:{resp['distance_km']}km. Respond NOW."
             )[:160]
-            conn.execute(
-                """
-                INSERT INTO sms_logs (direction, recipient_user_id, recipient_role, recipient_name, sender_phone_masked, raw_sms, reply_sms, request_id, created_at)
-                VALUES ('OUTBOUND', ?, 'captain', ?, ?, 'SOS_RESPONDER_ALERT', ?, ?, ?)
-                """,
-                (resp["id"], resp["name"], resp["phone_masked"], sms_resp, request_id, now),
-            )
+            log_sms(conn, recipient_user_id=resp["id"], recipient_role="captain", recipient_name=resp["name"], sender_phone_masked=resp["phone_masked"], raw_sms="SOS_RESPONDER_ALERT", reply_sms=sms_resp, request_id=request_id, created_at=now)
 
         if requester:
             sms_fam = (
                 f"HumanNet SOS #{request_id}: Emergency triggered at {eff_lat:.4f},{eff_lng:.4f}. "
                 f"{len(nearby_responders)} First-Aid Captains & 112 alerted."
             )[:160]
-            conn.execute(
-                """
-                INSERT INTO sms_logs (direction, recipient_user_id, recipient_role, recipient_name, sender_phone_masked, raw_sms, reply_sms, request_id, created_at)
-                VALUES ('OUTBOUND', ?, 'guardian', ?, ?, 'SOS_FAMILY_ALERT', ?, ?, ?)
-                """,
-                (requester["id"], requester["name"], requester["phone_masked"], sms_fam, request_id, now),
-            )
+            log_sms(conn, recipient_user_id=requester["id"], recipient_role="guardian", recipient_name=requester["name"], sender_phone_masked=requester["phone_masked"], raw_sms="SOS_FAMILY_ALERT", reply_sms=sms_fam, request_id=request_id, created_at=now)
 
         conn.commit()
-
         return {
             "ok": True,
             "alert_id": cur.lastrowid,

@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 import secrets
 import sqlite3
 from typing import Any
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from humannet.ai.matchmaking import haversine_km
-from humannet.database import parse_json_field, utc_now
+from humannet.database import hash_identifier, log_sms, parse_json_field, utc_now
 from humannet.services.location_service import (
-    INDIA_LOCATION_HUBS,
-    forward_geocode_address,
-    normalize_pincode,
+    canonical_city,
+    resolve_location_payload,
     reverse_geocode_coords,
     validate_location_fields,
 )
@@ -28,16 +25,10 @@ CITY_PRESETS: dict[str, tuple[float, float, str]] = {
     "Mumbai": (19.0760, 72.8777, "Dadar, Mumbai"),
 }
 
-
-def canonical_city(name: str | None) -> str:
-    clean = (name or "").strip().lower()
-    if clean in ("banaras", "varanasi", "kashi"):
-        return "Banaras"
-    if clean in ("delhi", "new delhi", "ncr"):
-        return "Delhi"
-    if clean in INDIA_LOCATION_HUBS:
-        return INDIA_LOCATION_HUBS[clean]["city"]
-    return (name or "").strip() or "Delhi"
+_NON_WORD_RE = re.compile(r"[\s-]+")
+_AADHAAR_RE = re.compile(r"^\d{12}$")
+_PAN_RE = re.compile(r"^[A-Z]{5}\d{4}[A-Z]$")
+hash_value = hash_identifier
 
 
 def infer_city_from_coords(lat: float, lng: float) -> str:
@@ -53,28 +44,25 @@ def normalize_phone(phone: str) -> str:
 
 
 def mask_phone(phone: str) -> str:
+    """Return masked Indian phone display string (+91-XXXX-1234)."""
     digits = normalize_phone(phone)
     return f"+91-XXXX-{digits[-4:] if len(digits) >= 4 else '0000'}"
-
-
-def hash_value(val: str) -> str:
-    return hashlib.sha256(val.encode("utf-8")).hexdigest()[:16]
 
 
 def validate_and_mask_gov_id(id_type: str, id_number: str) -> tuple[bool, str, str]:
     """Validate Aadhaar / PAN / Driving License / Voter ID format and return (ok, masked_or_err, hash)."""
     clean_type = (id_type or "").strip().lower()
-    raw = re.sub(r"[\s-]", "", (id_number or "").strip().upper())
+    raw = _NON_WORD_RE.sub("", (id_number or "").strip().upper())
     if not raw:
         return False, "Government ID proof number is required.", ""
 
     if "aadhaar" in clean_type:
-        if not re.fullmatch(r"\d{12}", raw):
+        if not _AADHAAR_RE.fullmatch(raw):
             return False, "Aadhaar number must be exactly 12 digits.", ""
         return True, f"XXXX-XXXX-{raw[-4:]}", hash_value(raw)
 
     if "pan" in clean_type:
-        if not re.fullmatch(r"[A-Z]{5}\d{4}[A-Z]", raw):
+        if not _PAN_RE.fullmatch(raw):
             return False, "PAN number must follow 10-character format (e.g., ABCDE1234F).", ""
         return True, f"{raw[:2]}XXX-XXXX-{raw[-1]}", hash_value(raw)
 
@@ -89,7 +77,6 @@ class AuthService:
     @staticmethod
     def safe_user_dict(row: sqlite3.Row) -> dict[str, Any]:
         """Serialize user without exposing password hashes or OTP secrets."""
-        keys = set(row.keys())
         return {
             "id": row["id"],
             "name": row["name"],
@@ -98,11 +85,11 @@ class AuthService:
             "gender": row["gender"],
             "phone_masked": row["phone_masked"],
             "email": row["email"],
-            "country": row["country"] if "country" in keys else "India",
-            "state": row["state"] if "state" in keys else "",
-            "district": row["district"] if "district" in keys else "",
+            "country": row["country"],
+            "state": row["state"],
+            "district": row["district"],
             "city": row["city"],
-            "pincode": row["pincode"] if "pincode" in keys else "",
+            "pincode": row["pincode"],
             "lat": row["lat"],
             "lng": row["lng"],
             "area_name": row["area_name"],
@@ -132,7 +119,7 @@ class AuthService:
             return {"ok": False, "error": "Please enter a valid 10-digit mobile number.", "code": 400}
 
         if check_unique:
-            existing = conn.execute("SELECT id, role FROM users WHERE phone_raw = ?", (phone,)).fetchone()
+            existing = conn.execute("SELECT id FROM users WHERE phone_raw = ?", (phone,)).fetchone()
             if existing:
                 return {
                     "ok": False,
@@ -144,12 +131,15 @@ class AuthService:
         now = utc_now()
         conn.execute("INSERT INTO mobile_otps (phone_raw, otp_code, verified, created_at) VALUES (?, ?, 0, ?)", (phone, otp, now))
         sms_msg = f"HumanNet Mobile Verification OTP: {otp}. Valid for 10 mins. Do not share."
-        conn.execute(
-            """
-            INSERT INTO sms_logs (direction, recipient_user_id, recipient_role, recipient_name, sender_phone_masked, raw_sms, reply_sms, request_id, created_at)
-            VALUES ('OUTBOUND', NULL, 'mobile_otp', 'Verification User', ?, 'MOBILE_OTP_VERIFY', ?, NULL, ?)
-            """,
-            (mask_phone(phone), sms_msg, now),
+        log_sms(
+            conn,
+            recipient_user_id=None,
+            recipient_role="mobile_otp",
+            recipient_name="Verification User",
+            sender_phone_masked=mask_phone(phone),
+            raw_sms="MOBILE_OTP_VERIFY",
+            reply_sms=sms_msg,
+            created_at=now,
         )
         conn.commit()
         return {
@@ -194,6 +184,7 @@ class AuthService:
 
     @classmethod
     def signup_requester(cls, conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+        """Register a permanent Requester or Family Guardian account with OTP and location."""
         name = (payload.get("name") or "").strip()
         phone = normalize_phone(str(payload.get("phone") or ""))
         password = str(payload.get("password") or "")
@@ -219,31 +210,7 @@ class AuthService:
         if existing:
             return {"ok": False, "error": "This mobile number is already permanently registered. Please sign in instead.", "code": 409}
 
-        country = str(payload.get("country") or "India").strip() or "India"
-        state = str(payload.get("state") or "").strip()
-        district = str(payload.get("district") or "").strip()
-        pincode = normalize_pincode(payload.get("pincode"))
-        raw_city = str(payload.get("city") or district or "").strip()
-
-        if payload.get("lat") is not None and payload.get("lng") is not None:
-            lat = float(payload["lat"])
-            lng = float(payload["lng"])
-            geo = reverse_geocode_coords(lat, lng) if not (state and district and raw_city) else {}
-            city = canonical_city(raw_city or geo.get("city") or "Local GPS Zone")
-            state = state or geo.get("state", "")
-            district = district or geo.get("district", city)
-            pincode = pincode or geo.get("pincode", "")
-            area_name = str(payload.get("area_name") or geo.get("area_name") or f"{city}, {district}")
-        else:
-            geo = forward_geocode_address(country=country, state=state, district=district, city=raw_city, pincode=pincode)
-            city = canonical_city(raw_city or geo["city"])
-            state = state or geo["state"]
-            district = district or geo["district"]
-            pincode = pincode or geo["pincode"]
-            lat = float(geo["lat"])
-            lng = float(geo["lng"])
-            area_name = str(payload.get("area_name") or geo["area_name"])
-
+        loc = resolve_location_payload(payload)
         gps_enabled = 1 if payload.get("gps_enabled", True) else 0
 
         now = utc_now()
@@ -269,14 +236,14 @@ class AuthService:
                     mask_phone(phone),
                     hash_value(phone),
                     payload.get("email", f"{phone}@humannet.in"),
-                    country,
-                    state,
-                    district,
-                    city,
-                    pincode,
-                    lat,
-                    lng,
-                    area_name,
+                    loc["country"],
+                    loc["state"],
+                    loc["district"],
+                    loc["city"],
+                    loc["pincode"],
+                    loc["lat"],
+                    loc["lng"],
+                    loc["area_name"],
                     gps_enabled,
                     payload.get("emergency_contact_name", "Emergency Contact"),
                     payload.get("emergency_contact_phone", mask_phone(phone)),
@@ -295,6 +262,7 @@ class AuthService:
 
     @classmethod
     def login(cls, conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+        """Authenticate a user strictly within their selected role portal."""
         portal = str(payload.get("portal") or "requester").lower()
         phone = normalize_phone(str(payload.get("phone") or ""))
         password = str(payload.get("password") or "")
@@ -337,14 +305,18 @@ class AuthService:
             return {"ok": False, "error": "Invalid mobile number or password.", "code": 401}
         return {"ok": True, "user": cls.safe_user_dict(row)}
 
+    @staticmethod
+    def _find_user_for_reset(conn: sqlite3.Connection, phone: str, code: str) -> sqlite3.Row | None:
+        if code:
+            return conn.execute("SELECT * FROM users WHERE phone_raw = ? AND humannet_code = ?", (phone, code)).fetchone()
+        return conn.execute("SELECT * FROM users WHERE phone_raw = ?", (phone,)).fetchone()
+
     @classmethod
     def request_password_reset(cls, conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+        """Generate and send a 6-digit password reset OTP via SMS."""
         phone = normalize_phone(str(payload.get("phone") or ""))
         code = (payload.get("humannet_code") or "").strip().upper()
-        if code:
-            row = conn.execute("SELECT * FROM users WHERE phone_raw = ? AND humannet_code = ?", (phone, code)).fetchone()
-        else:
-            row = conn.execute("SELECT * FROM users WHERE phone_raw = ?", (phone,)).fetchone()
+        row = cls._find_user_for_reset(conn, phone, code)
 
         if not row:
             return {"ok": False, "error": "No matching account found for that mobile / HumanNet Code.", "code": 404}
@@ -353,12 +325,15 @@ class AuthService:
         now = utc_now()
         conn.execute("UPDATE users SET otp_reset_code = ? WHERE id = ?", (otp, row["id"]))
         sms_msg = f"HumanNet Password Reset OTP for {row['humannet_code']}: {otp}. Never share this OTP."
-        conn.execute(
-            """
-            INSERT INTO sms_logs (direction, recipient_user_id, recipient_role, recipient_name, sender_phone_masked, raw_sms, reply_sms, request_id, created_at)
-            VALUES ('OUTBOUND', ?, ?, ?, 'HN-AUTH', 'PASSWORD_RESET_OTP', ?, NULL, ?)
-            """,
-            (row["id"], row["role"], row["name"], sms_msg, now),
+        log_sms(
+            conn,
+            recipient_user_id=row["id"],
+            recipient_role=row["role"],
+            recipient_name=row["name"],
+            sender_phone_masked="HN-AUTH",
+            raw_sms="PASSWORD_RESET_OTP",
+            reply_sms=sms_msg,
+            created_at=now,
         )
         conn.commit()
         return {
@@ -370,6 +345,7 @@ class AuthService:
 
     @classmethod
     def reset_password(cls, conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+        """Verify reset OTP and permanently update user password hash."""
         phone = normalize_phone(str(payload.get("phone") or ""))
         otp = (payload.get("otp") or "").strip()
         new_password = str(payload.get("new_password") or "")
@@ -378,11 +354,7 @@ class AuthService:
         if len(new_password) < 6 or not otp:
             return {"ok": False, "error": "OTP and new password (6+ chars) are required.", "code": 400}
 
-        if code:
-            row = conn.execute("SELECT * FROM users WHERE phone_raw = ? AND humannet_code = ?", (phone, code)).fetchone()
-        else:
-            row = conn.execute("SELECT * FROM users WHERE phone_raw = ?", (phone,)).fetchone()
-
+        row = cls._find_user_for_reset(conn, phone, code)
         if not row or not row["otp_reset_code"] or row["otp_reset_code"] != otp:
             return {"ok": False, "error": "Invalid or expired Reset OTP.", "code": 400}
 

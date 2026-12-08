@@ -642,5 +642,11 @@
     }
   }
 
+  global.HumanNetGeo = {
+    haversineMeters,
+    escapeText,
+    formatDistance,
+    formatDuration,
+  };
   global.LiveGpsNavigator = LiveGpsNavigator;
 })(window);

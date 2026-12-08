@@ -1,0 +1,113 @@
+    <!-- TAB 2: REQUEST HELP & AI MATCHING -->
+    <section id="tab-request" class="tab-panel" role="tabpanel" aria-labelledby="nav-request" aria-hidden="true" tabindex="0">
+      <div class="two-col-layout">
+        <div class="card glass">
+          <div class="card-header">
+            <h2>Request Help (Area Locked)</h2>
+            <button type="button" class="btn btn-xs btn-primary" data-action="lock-device-gps">Lock My Exact GPS</button>
+          </div>
+
+          <div class="preset-chips">
+            <button type="button" class="chip-btn" data-action="set-prompt" data-arg="Meri 70 saal ki dadi ghar par akeeli hain. Aaj shaam ko koi 1 ghante ke liye khana aur dawai check kar sakta hai?">Dadi Care (Hinglish)</button>
+            <button type="button" class="chip-btn danger" data-action="set-prompt" data-arg="Mujhe madad chahiye, mere papa gir gaye hain aur unhe turant first aid chahiye!">Papa Fall Emergency</button>
+            <button type="button" class="chip-btn" data-action="set-prompt" data-arg="Solo female traveler needs trusted female companion for safe route at night">Solo Female Safety</button>
+            <button type="button" class="chip-btn" data-action="set-prompt" data-arg="Student ko kal exam se pehle maths padhne ke liye 1 hour study help chahiye">Exam Study Buddy</button>
+          </div>
+
+          <form id="request-form" data-submit="help-request">
+            <div class="gps-enable-banner">
+              <label class="checkbox-pill" style="border-color: rgba(56,189,248,0.5);">
+                <input type="checkbox" id="req-gps-enable" checked data-change="sync-req-gps" />
+                <span><strong>Enable GPS Location Sharing</strong> (Alerts ONLY Captains in your local area)</span>
+              </label>
+              <small id="gps-coord-readout" class="muted" aria-live="polite">Locked Area Ready</small>
+            </div>
+
+            <div class="form-group">
+              <label for="raw-text">Describe what help is needed (Hindi / Hinglish / English)</label>
+              <div class="textarea-wrap">
+                <textarea id="raw-text" rows="4" placeholder="e.g., Meri 70 saal ki dadi ghar par akeeli hain..." data-input="analyze-debounced"></textarea>
+                <button type="button" id="voice-btn" class="voice-btn" data-action="toggle-voice" aria-pressed="false">Mic Voice</button>
+              </div>
+              <small id="voice-status" class="muted" aria-live="polite"></small>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="beneficiary-name">Beneficiary / Family Member</label>
+                <input id="beneficiary-name" type="text" value="Kamla Devi (70 yrs)" />
+              </div>
+              <div class="form-group">
+                <label for="area-name">Local Area / Landmark</label>
+                <input id="area-name" type="text" value="" placeholder="Exact street / landmark" />
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="need-category">Category</label>
+                <select id="need-category" data-change="analyze-debounced">
+                  <option value="">Auto-Detect by AI</option>
+                  <option value="elderly_care">Elderly Care</option>
+                  <option value="medical_support">Medical Support</option>
+                  <option value="safety_escort">Safety Escort</option>
+                  <option value="study_help">Study Help</option>
+                  <option value="form_translation">Form / Translation</option>
+                  <option value="transport">Transport / Mobility</option>
+                  <option value="repair_trade">Repair / Trade</option>
+                  <option value="disaster_relief">Disaster Relief</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="radius-km">Search Radius</label>
+                <select id="radius-km">
+                  <option value="3">3 km</option>
+                  <option value="6" selected>6 km (Local Area)</option>
+                  <option value="12">12 km</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="channel-select">Channel</label>
+                <select id="channel-select">
+                  <option value="web">Web App</option>
+                  <option value="voice">Voice AI</option>
+                  <option value="whatsapp">WhatsApp Bot</option>
+                  <option value="sms">Offline SMS</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <label class="checkbox-pill"><input type="checkbox" id="female-pref" data-change="analyze-debounced" /><span>Female Helper Preference</span></label>
+              <label class="checkbox-pill"><input type="checkbox" id="family-circle" checked /><span>Family Circle Live Monitor</span></label>
+              <label class="checkbox-pill emergency-chk"><input type="checkbox" id="force-emergency" /><span>Immediate Red SOS</span></label>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full">Analyze, Alert Area Captains via SMS &amp; Match</button>
+          </form>
+
+          <div id="ai-preview-box" class="ai-preview-box">
+            <div class="preview-title">
+              <span>Live AI Need &amp; Risk Preview</span>
+              <span id="preview-risk-badge" class="risk-badge green">GREEN</span>
+            </div>
+            <div id="preview-details" class="preview-grid">
+              <span class="muted">Type or select a scenario above to see real-time AI classification...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-header">
+            <h2>Local Area Captains &amp; SMS Dispatch</h2>
+            <span id="active-request-badge" class="pill-tag">Awaiting Request</span>
+          </div>
+          <div id="match-summary" class="match-summary hidden"></div>
+          <div id="matched-helpers-list" class="helpers-list">
+            <div class="empty-state">
+              Submit a help request to automatically alert verified Captains inside your local GPS area via SMS.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>

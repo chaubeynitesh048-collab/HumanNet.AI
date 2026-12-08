@@ -1,3 +1,23 @@
+{% macro map_legend(aria_label, fourth_sym_class, fourth_title, fourth_desc) %}
+<div class="map-legend-panel" aria-label="{{ aria_label }}">
+  <span class="legend-item">
+    <span class="legend-sym sym-me" aria-hidden="true"></span>
+    <span><strong>Blue Dot + Cone</strong> = Your Exact GPS &amp; Heading</span>
+  </span>
+  <span class="legend-item">
+    <span class="legend-sym sym-dest" aria-hidden="true"></span>
+    <span><strong>Red Pin &amp; Route</strong> = Destination &amp; OSRM Path</span>
+  </span>
+  <span class="legend-item">
+    <span class="legend-sym sym-cap" aria-hidden="true"></span>
+    <span><strong>Green Shield</strong> = Area Captains (Your Area Only)</span>
+  </span>
+  <span class="legend-item">
+    <span class="legend-sym {{ fourth_sym_class }}" aria-hidden="true"></span>
+    <span><strong>{{ fourth_title }}</strong> = {{ fourth_desc }}</span>
+  </span>
+</div>
+{% endmacro %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,7 +34,6 @@
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <!-- Atmospheric Multi-Layer Background -->
   <div class="bg-canvas" aria-hidden="true">
     <div class="aurora aurora-1"></div>
     <div class="aurora aurora-2"></div>
@@ -22,7 +41,6 @@
     <div class="grid-overlay"></div>
   </div>
 
-  <!-- Common Indian States & Countries Datalists for Pan-India & Global Signup -->
   <datalist id="country-list">
     <option value="India"></option>
     <option value="United States"></option>
@@ -34,403 +52,39 @@
     <option value="Nepal"></option>
   </datalist>
   <datalist id="india-states-list">
-    <option value="Andhra Pradesh"></option>
-    <option value="Arunachal Pradesh"></option>
-    <option value="Assam"></option>
-    <option value="Bihar"></option>
-    <option value="Chhattisgarh"></option>
-    <option value="Delhi"></option>
-    <option value="Goa"></option>
-    <option value="Gujarat"></option>
-    <option value="Haryana"></option>
-    <option value="Himachal Pradesh"></option>
-    <option value="Jammu and Kashmir"></option>
-    <option value="Jharkhand"></option>
-    <option value="Karnataka"></option>
-    <option value="Kerala"></option>
-    <option value="Madhya Pradesh"></option>
-    <option value="Maharashtra"></option>
-    <option value="Manipur"></option>
-    <option value="Meghalaya"></option>
-    <option value="Mizoram"></option>
-    <option value="Nagaland"></option>
-    <option value="Odisha"></option>
-    <option value="Punjab"></option>
-    <option value="Rajasthan"></option>
-    <option value="Sikkim"></option>
-    <option value="Tamil Nadu"></option>
-    <option value="Telangana"></option>
-    <option value="Tripura"></option>
-    <option value="Uttar Pradesh"></option>
-    <option value="Uttarakhand"></option>
-    <option value="West Bengal"></option>
-    <option value="Chandigarh"></option>
-    <option value="Puducherry"></option>
+    <option value="Andhra Pradesh"></option><option value="Arunachal Pradesh"></option>
+    <option value="Assam"></option><option value="Bihar"></option>
+    <option value="Chhattisgarh"></option><option value="Delhi"></option>
+    <option value="Goa"></option><option value="Gujarat"></option>
+    <option value="Haryana"></option><option value="Himachal Pradesh"></option>
+    <option value="Jammu and Kashmir"></option><option value="Jharkhand"></option>
+    <option value="Karnataka"></option><option value="Kerala"></option>
+    <option value="Madhya Pradesh"></option><option value="Maharashtra"></option>
+    <option value="Manipur"></option><option value="Meghalaya"></option>
+    <option value="Mizoram"></option><option value="Nagaland"></option>
+    <option value="Odisha"></option><option value="Punjab"></option>
+    <option value="Rajasthan"></option><option value="Sikkim"></option>
+    <option value="Tamil Nadu"></option><option value="Telangana"></option>
+    <option value="Tripura"></option><option value="Uttar Pradesh"></option>
+    <option value="Uttarakhand"></option><option value="West Bengal"></option>
+    <option value="Chandigarh"></option><option value="Puducherry"></option>
   </datalist>
 
-  <!-- AUTHENTICATION PORTAL GATE -->
-  <div id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title">
-    <div class="auth-card glass">
-      <div class="auth-brand">
-        <div class="brand-logo">
-          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <circle cx="18" cy="18" r="16" stroke="url(#authGrad)" stroke-width="2.5"/>
-            <path d="M11 19.5C11 15.5 14 12.5 18 12.5C22 12.5 25 15.5 25 19.5" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"/>
-            <circle cx="18" cy="18" r="3.5" fill="#10B981"/>
-            <defs>
-              <linearGradient id="authGrad" x1="2" y1="2" x2="34" y2="34">
-                <stop stop-color="#38BDF8"/>
-                <stop offset="1" stop-color="#10B981"/>
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
-        <div>
-          <div id="auth-dialog-title" class="brand-title">HumanNet<span class="accent">.AI</span></div>
-          <div class="brand-sub">Persistent Zero-Trust Portal • Pan-India &amp; Global GPS Ready</div>
-        </div>
-      </div>
+  {% include "partials/_auth_gate.html" %}
+  {% include "partials/_location_modal.html" %}
 
-      <div class="portal-tabs" role="tablist" aria-label="Login Role Portals">
-        <button type="button" role="tab" aria-selected="true" class="portal-tab active" data-portal="requester" onclick="switchAuthPortal('requester')">Requester / Family</button>
-        <button type="button" role="tab" aria-selected="false" class="portal-tab" data-portal="captain" onclick="switchAuthPortal('captain')">Captain / Responder</button>
-        <button type="button" role="tab" aria-selected="false" class="portal-tab" data-portal="admin" onclick="switchAuthPortal('admin')">Authority Admin</button>
-      </div>
-
-      <!-- 1. REQUESTER PORTAL -->
-      <div id="portal-requester" class="portal-pane active">
-        <div class="submode-row">
-          <button type="button" class="chip-btn active-chip" id="req-tab-login" onclick="setReqSubmode('login')">Sign In</button>
-          <button type="button" class="chip-btn" id="req-tab-signup" onclick="setReqSubmode('signup')">Sign Up (Permanent Account)</button>
-          <button type="button" class="chip-btn warn" id="req-tab-forgot" onclick="setReqSubmode('forgot')">Forgot Password</button>
-        </div>
-
-        <form id="req-login-form" onsubmit="handleLogin(event, 'requester')">
-          <div class="form-group">
-            <label for="req-login-phone">Mobile Number (10 digits)</label>
-            <input id="req-login-phone" type="tel" autocomplete="tel" required placeholder="e.g., 9811009910 or your registered number" />
-          </div>
-          <div class="form-group">
-            <label for="req-login-pw">Password</label>
-            <input id="req-login-pw" type="password" autocomplete="current-password" required placeholder="Enter password" />
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Sign In as Requester / Family</button>
-          <div class="form-row" style="margin-top:0.5rem;">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemoCreds('requester_banaras')">Demo Banaras (Suman)</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemoCreds('requester_delhi')">Demo Delhi (Ramesh)</button>
-          </div>
-        </form>
-
-        <form id="req-signup-form" class="hidden" onsubmit="handleRequesterSignup(event)">
-          <div class="form-row">
-            <div class="form-group">
-              <label for="req-su-name">Full Name</label>
-              <input id="req-su-name" type="text" required placeholder="e.g., Rohan Gupta" />
-            </div>
-            <div class="form-group">
-              <label for="req-su-role">Account Type</label>
-              <select id="req-su-role">
-                <option value="requester">Requester</option>
-                <option value="family_guardian">Family Guardian</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="loc-fieldset">
-            <div class="loc-fieldset-head">
-              <strong>Your Full Location (Saved Permanently)</strong>
-              <button type="button" class="btn btn-xs btn-primary" onclick="autoFillFormGPS('req-su')">Detect Exact GPS</button>
-            </div>
-            <input type="hidden" id="req-su-lat" />
-            <input type="hidden" id="req-su-lng" />
-            <div class="form-row">
-              <div class="form-group">
-                <label for="req-su-country">Country</label>
-                <input id="req-su-country" type="text" list="country-list" value="India" required placeholder="e.g., India" />
-              </div>
-              <div class="form-group">
-                <label for="req-su-state">State</label>
-                <input id="req-su-state" type="text" list="india-states-list" required placeholder="e.g., Uttar Pradesh, Maharashtra" />
-              </div>
-            </div>
-            <div class="form-row-3">
-              <div class="form-group">
-                <label for="req-su-district">District</label>
-                <input id="req-su-district" type="text" required placeholder="e.g., Varanasi, Pune" />
-              </div>
-              <div class="form-group">
-                <label for="req-su-city">City / Town / Area</label>
-                <input id="req-su-city" type="text" required placeholder="e.g., Jaipur, Patna" />
-              </div>
-              <div class="form-group">
-                <label for="req-su-pincode">Pincode</label>
-                <input id="req-su-pincode" type="text" required maxlength="10" placeholder="6-digit Pincode" />
-              </div>
-            </div>
-            <small id="req-su-gps-status" class="muted"></small>
-          </div>
-
-          <div class="form-group">
-            <label for="req-su-phone">Mobile Number (Unique &amp; Permanent — OTP Required)</label>
-            <div class="pin-input-row">
-              <input id="req-su-phone" type="tel" required placeholder="10-digit mobile (1 account per number)" />
-              <button type="button" class="btn btn-ghost btn-sm" onclick="sendSignupOtp('req-su-phone', 'req-su-otp-banner')">Send OTP</button>
-            </div>
-            <div id="req-su-otp-banner" class="sms-terminal hidden" style="margin-top:0.4rem;"></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="req-su-otp">6-Digit Mobile OTP</label>
-              <input id="req-su-otp" type="text" required maxlength="6" placeholder="Enter OTP" />
-            </div>
-            <div class="form-group">
-              <label for="req-su-pw">Create Password (6+ chars)</label>
-              <input id="req-su-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 chars" />
-            </div>
-          </div>
-          <button type="submit" class="btn btn-emerald btn-full">Verify Mobile &amp; Save Account Permanently</button>
-        </form>
-
-        <div id="req-forgot-box" class="hidden">
-          <div class="form-group">
-            <label for="fp-phone">Registered Mobile Number</label>
-            <input id="fp-phone" type="tel" placeholder="9811004102" />
-          </div>
-          <div class="form-group hidden" id="fp-code-wrap">
-            <label for="fp-code">HumanNet Code (Optional for Captain / Admin)</label>
-            <input id="fp-code" type="text" placeholder="HN-CAP-907" />
-          </div>
-          <button type="button" class="btn btn-ghost btn-full" onclick="sendForgotOTP()">Send Reset OTP via SMS</button>
-          <div id="fp-otp-step" class="hidden" style="margin-top:0.75rem;">
-            <div id="fp-otp-banner" class="sms-terminal" style="margin-bottom:0.6rem;"></div>
-            <div class="form-row">
-              <div class="form-group">
-                <label for="fp-otp-input">6-Digit Reset OTP</label>
-                <input id="fp-otp-input" type="text" placeholder="6-digit OTP" />
-              </div>
-              <div class="form-group">
-                <label for="fp-new-pw">New Password (6+ chars)</label>
-                <input id="fp-new-pw" type="password" placeholder="New password" />
-              </div>
-            </div>
-            <button type="button" class="btn btn-primary btn-full" style="margin-top:0.5rem;" onclick="confirmResetPassword()">Reset Password</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. CAPTAIN / RESPONDER PORTAL -->
-      <div id="portal-captain" class="portal-pane">
-        <div class="submode-row">
-          <button type="button" class="chip-btn active-chip" id="cap-tab-login" onclick="setCapSubmode('login')">Captain Sign In</button>
-          <button type="button" class="chip-btn" id="cap-tab-register" onclick="setCapSubmode('register')">Become Captain (ID + OTP)</button>
-          <button type="button" class="chip-btn warn" onclick="setCapSubmode('forgot')">Forgot Password</button>
-        </div>
-
-        <form id="cap-login-form" onsubmit="handleLogin(event, 'captain')">
-          <div class="form-group">
-            <label for="cap-login-code">Captain HumanNet Code (Optional if signing in by Mobile + Password)</label>
-            <input id="cap-login-code" type="text" placeholder="e.g., HN-CAP-907 (optional)" />
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cap-login-phone">Mobile Number</label>
-              <input id="cap-login-phone" type="tel" required placeholder="9811009901" />
-            </div>
-            <div class="form-group">
-              <label for="cap-login-pw">Password</label>
-              <input id="cap-login-pw" type="password" required placeholder="Captain password" />
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Unlock Captain Profile &amp; Duty Hub</button>
-          <div class="form-row" style="margin-top:0.5rem;">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemoCreds('captain_banaras')">Demo Banaras (HN-CAP-907)</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="fillDemoCreds('captain_delhi')">Demo Delhi (HN-CAP-901)</button>
-          </div>
-        </form>
-
-        <form id="cap-register-form" class="hidden" onsubmit="registerNewCaptainFromGate(event)">
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cg-name">Full Legal Name</label>
-              <input id="cg-name" type="text" required placeholder="e.g., Dr. Neha Kapoor" />
-            </div>
-            <div class="form-group">
-              <label for="cg-gender">Gender</label>
-              <select id="cg-gender">
-                <option value="female">Female</option>
-                <option value="male">Male</option>
-                <option value="any">Other</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="loc-fieldset">
-            <div class="loc-fieldset-head">
-              <strong>Captain Service Location (Any City/District/Pincode)</strong>
-              <button type="button" class="btn btn-xs btn-primary" onclick="autoFillFormGPS('cg')">Detect Exact GPS</button>
-            </div>
-            <input type="hidden" id="cg-lat" />
-            <input type="hidden" id="cg-lng" />
-            <div class="form-row">
-              <div class="form-group">
-                <label for="cg-country">Country</label>
-                <input id="cg-country" type="text" list="country-list" value="India" required placeholder="e.g., India" />
-              </div>
-              <div class="form-group">
-                <label for="cg-state">State</label>
-                <input id="cg-state" type="text" list="india-states-list" required placeholder="e.g., Rajasthan, Bihar" />
-              </div>
-            </div>
-            <div class="form-row-3">
-              <div class="form-group">
-                <label for="cg-district">District</label>
-                <input id="cg-district" type="text" required placeholder="District" />
-              </div>
-              <div class="form-group">
-                <label for="cg-city">City / Area</label>
-                <input id="cg-city" type="text" required placeholder="City / Town" />
-              </div>
-              <div class="form-group">
-                <label for="cg-pincode">Pincode</label>
-                <input id="cg-pincode" type="text" required maxlength="10" placeholder="6-digit Pincode" />
-              </div>
-            </div>
-            <small id="cg-gps-status" class="muted"></small>
-          </div>
-
-          <div class="form-group">
-            <label for="cg-phone">Mobile Number (Unique &amp; Permanent — OTP Required)</label>
-            <div class="pin-input-row">
-              <input id="cg-phone" type="tel" required placeholder="10-digit mobile" />
-              <button type="button" class="btn btn-ghost btn-sm" onclick="sendSignupOtp('cg-phone', 'cg-otp-banner')">Send OTP</button>
-            </div>
-            <div id="cg-otp-banner" class="sms-terminal hidden" style="margin-top:0.4rem;"></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cg-otp">6-Digit Mobile OTP</label>
-              <input id="cg-otp" type="text" required maxlength="6" placeholder="Enter OTP" />
-            </div>
-            <div class="form-group">
-              <label for="cg-pw">Password (6+ chars)</label>
-              <input id="cg-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Captain password" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cg-id-type">Govt ID Proof Type</label>
-              <select id="cg-id-type">
-                <option value="Aadhaar">Aadhaar Card (12 digits)</option>
-                <option value="PAN">PAN Card (ABCDE1234F)</option>
-                <option value="Driving License">Driving License</option>
-                <option value="Voter ID">Voter ID</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="cg-id-num">ID Proof Number (Stored Masked)</label>
-              <input id="cg-id-num" type="text" required placeholder="12-digit Aadhaar or PAN" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cg-id-doc">Upload Govt ID Proof Scan</label>
-              <input id="cg-id-doc" type="file" accept=".pdf,.png,.jpg,.jpeg" required />
-            </div>
-            <div class="form-group">
-              <label for="cg-skills">Skills (comma separated)</label>
-              <input id="cg-skills" type="text" value="first_aid, elder_care, female_companion" />
-            </div>
-          </div>
-          <div class="toggle-row">
-            <label class="checkbox-pill"><input type="checkbox" id="cg-selfie" required /><span>Live Selfie Liveness Confirmed</span></label>
-            <label class="checkbox-pill"><input type="checkbox" id="cg-police" checked /><span>Police Clearance Consent</span></label>
-          </div>
-          <button type="submit" class="btn btn-emerald btn-full">Verify ID + Mobile &amp; Create Permanent Captain Account</button>
-          <div id="cg-result" class="sms-terminal hidden"></div>
-        </form>
-      </div>
-
-      <!-- 3. AUTHORITY ADMIN PORTAL -->
-      <div id="portal-admin" class="portal-pane">
-        <form onsubmit="handleLogin(event, 'admin')">
-          <div class="form-group">
-            <label for="adm-login-code">Authority HumanNet Code</label>
-            <input id="adm-login-code" type="text" required placeholder="e.g., HN-ADM-001" />
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="adm-login-phone">Mobile Number</label>
-              <input id="adm-login-phone" type="tel" required placeholder="9811000001" />
-            </div>
-            <div class="form-group">
-              <label for="adm-login-pw">Password</label>
-              <input id="adm-login-pw" type="password" required placeholder="Admin password" />
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Unlock Authority Command Dashboard</button>
-          <button type="button" class="btn btn-ghost btn-full" style="margin-top:0.5rem;" onclick="fillDemoCreds('admin')">Use Demo Admin (HN-ADM-001)</button>
-        </form>
-      </div>
-
-      <div id="auth-error" class="guardian-alert hidden" role="alert" style="margin-top:0.75rem;"></div>
-    </div>
-  </div>
-
-  <!-- LOCATION UPDATE MODAL (Only opens if user clicks Change Location / GPS Re-Track) -->
-  <div id="location-modal" class="auth-gate hidden" role="dialog" aria-modal="true" aria-labelledby="loc-modal-title">
-    <div class="auth-card glass" style="max-width:480px;">
-      <div class="card-header">
-        <h2 id="loc-modal-title">Update Your Area / Re-Track GPS</h2>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="closeLocationModal()">Close</button>
-      </div>
-      <p class="muted" style="margin-top:0;">Turn ON GPS to automatically detect your exact city, district, state &amp; pincode, or enter your new address below.</p>
-      <button type="button" class="btn btn-primary btn-full" style="margin-bottom:0.85rem;" onclick="enableAndLockDeviceGPS(false)">
-        Use My Live Device GPS (Auto-Detect City &amp; Map)
-      </button>
-      <form onsubmit="saveManualLocation(event)">
-        <div class="form-row">
-          <div class="form-group">
-            <label for="upd-country">Country</label>
-            <input id="upd-country" type="text" list="country-list" required value="India" />
-          </div>
-          <div class="form-group">
-            <label for="upd-state">State</label>
-            <input id="upd-state" type="text" list="india-states-list" required />
-          </div>
-        </div>
-        <div class="form-row-3">
-          <div class="form-group">
-            <label for="upd-district">District</label>
-            <input id="upd-district" type="text" required />
-          </div>
-          <div class="form-group">
-            <label for="upd-city">City / Area</label>
-            <input id="upd-city" type="text" required />
-          </div>
-          <div class="form-group">
-            <label for="upd-pincode">Pincode</label>
-            <input id="upd-pincode" type="text" required maxlength="10" />
-          </div>
-        </div>
-        <button type="submit" class="btn btn-emerald btn-full">Lock New Area &amp; Refresh Area Captains</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Emergency Red Alert Banner -->
-  <div id="sos-banner" class="sos-banner hidden" role="alert">
+  <div id="sos-banner" class="sos-banner hidden" role="alert" aria-hidden="true">
     <div class="sos-banner-inner">
       <span class="pulse-dot" aria-hidden="true"></span>
       <strong>RED SOS EMERGENCY ACTIVE:</strong>
       <span id="sos-banner-text">Nearest First-Aid Responders, Family Circle &amp; 112 Dispatch alerted.</span>
-      <button type="button" class="btn btn-xs btn-light" onclick="switchTab('mission')">Open Live SOS Map</button>
-      <button type="button" class="btn btn-xs btn-ghost" onclick="toggleMuteSiren()" id="mute-siren-btn">Mute Alert</button>
+      <button type="button" class="btn btn-xs btn-light" data-action="switch-tab" data-arg="mission">Open Live SOS Map</button>
+      <button type="button" class="btn btn-xs btn-ghost" id="mute-siren-btn" data-action="mute-siren" aria-pressed="false">Mute Alert</button>
     </div>
   </div>
 
-  <!-- Top Navigation Bar -->
   <header class="topbar">
-    <div class="brand" onclick="switchTab('overview')" role="button" tabindex="0" aria-label="Go to Overview" onkeydown="if(event.key==='Enter')switchTab('overview')">
+    <div class="brand" id="brand-home-btn" data-action="switch-tab" data-arg="overview" role="button" tabindex="0" aria-label="Go to Overview">
       <div class="brand-logo">
         <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
           <circle cx="18" cy="18" r="16" stroke="url(#grad1)" stroke-width="2.5"/>
@@ -451,42 +105,42 @@
     </div>
 
     <nav class="nav-tabs" aria-label="Primary Views" role="tablist">
-      <button type="button" role="tab" aria-selected="true" class="nav-btn active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
-      <button type="button" role="tab" aria-selected="false" class="nav-btn" data-tab="request" id="nav-request" onclick="switchTab('request')">Request &amp; Match</button>
-      <button type="button" role="tab" aria-selected="false" class="nav-btn" data-tab="mission" onclick="switchTab('mission')">Live GPS &amp; PIN</button>
-      <button type="button" role="tab" aria-selected="false" class="nav-btn" data-tab="helper" onclick="switchTab('helper')">Area Captains</button>
-      <button type="button" role="tab" aria-selected="false" class="nav-btn" data-tab="community" onclick="switchTab('community')">Area Map &amp; SMS</button>
-      <button type="button" role="tab" aria-selected="false" class="nav-btn hidden" data-tab="admin" id="nav-admin" onclick="switchTab('admin')">Authority</button>
+      <button type="button" role="tab" id="tab-btn-overview" aria-controls="tab-overview" aria-selected="true" tabindex="0" class="nav-btn active" data-tab="overview" data-action="switch-tab" data-arg="overview">Overview</button>
+      <button type="button" role="tab" id="nav-request" aria-controls="tab-request" aria-selected="false" tabindex="-1" class="nav-btn" data-tab="request" data-action="switch-tab" data-arg="request">Request &amp; Match</button>
+      <button type="button" role="tab" id="tab-btn-mission" aria-controls="tab-mission" aria-selected="false" tabindex="-1" class="nav-btn" data-tab="mission" data-action="switch-tab" data-arg="mission">Live GPS &amp; PIN</button>
+      <button type="button" role="tab" id="tab-btn-helper" aria-controls="tab-helper" aria-selected="false" tabindex="-1" class="nav-btn" data-tab="helper" data-action="switch-tab" data-arg="helper">Area Captains</button>
+      <button type="button" role="tab" id="tab-btn-community" aria-controls="tab-community" aria-selected="false" tabindex="-1" class="nav-btn" data-tab="community" data-action="switch-tab" data-arg="community">Area Map &amp; SMS</button>
+      <button type="button" role="tab" id="nav-admin" aria-controls="tab-admin" aria-selected="false" tabindex="-1" class="nav-btn hidden" data-tab="admin" data-action="switch-tab" data-arg="admin">Authority</button>
     </nav>
 
     <div class="topbar-actions">
-      <!-- Dedicated GPS Power Button + Locked Area Pill (No hardcoded city dropdown inside app!) -->
       <div class="gps-top-pill">
-        <button type="button" id="gps-power-btn" class="gps-power-btn on" onclick="toggleMasterGPS()" aria-pressed="true" title="Turn ON device GPS to track exact location and update city/area automatically">
+        <button type="button" id="gps-power-btn" class="gps-power-btn on" data-action="toggle-master-gps" aria-pressed="true" title="Turn ON device GPS to track exact location and update city/area automatically">
           <span class="gps-dot-indicator" aria-hidden="true"></span>
           <span id="gps-power-label">GPS: ON</span>
         </button>
         <span id="locked-location-pill" class="locked-loc-text" title="Your currently locked area">Location Set</span>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="openLocationModal()" title="Update your address or re-track GPS">Change</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="open-loc-modal" title="Update your address or re-track GPS">Change</button>
       </div>
 
       <div class="user-lock-pill" id="user-lock-pill">
         <span aria-hidden="true">&#128274;</span>
         <span id="current-user-label">Not Signed In</span>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleSmsDrawer()" aria-expanded="false" id="sms-drawer-btn" title="Live SMS Notifications">
+      <button type="button" id="a11y-text-btn" class="btn btn-ghost a11y-btn" data-action="toggle-large-text" aria-pressed="false" title="Toggle larger readable text">A+</button>
+      <button type="button" id="a11y-contrast-btn" class="btn btn-ghost a11y-btn" data-action="toggle-high-contrast" aria-pressed="false" title="Toggle high contrast mode">Contrast</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-sms-drawer" aria-expanded="false" aria-controls="sms-drawer" id="sms-drawer-btn" title="Live SMS Notifications">
         SMS <span id="sms-count-badge" class="pill-tag" style="margin-left:4px;">0</span>
       </button>
-      <button type="button" class="btn btn-danger btn-sos-top" onclick="triggerGlobalSOS()">SOS</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="logoutUser()">Logout</button>
+      <button type="button" class="btn btn-danger btn-sos-top" data-action="trigger-global-sos" aria-label="Trigger Emergency SOS">SOS</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="logout">Logout</button>
     </div>
   </header>
 
-  <!-- Live SMS Notification Drawer -->
-  <aside id="sms-drawer" class="sms-drawer glass hidden" aria-label="Live SMS Inbox">
+  <aside id="sms-drawer" class="sms-drawer glass hidden" aria-label="Live SMS Inbox" aria-hidden="true">
     <div class="card-header">
-      <h3 style="margin:0;">Live SMS Dispatch Inbox</h3>
-      <button type="button" class="btn btn-xs btn-ghost" onclick="toggleSmsDrawer()">Close</button>
+      <h2 style="margin:0;">Live SMS Dispatch Inbox</h2>
+      <button type="button" class="btn btn-xs btn-ghost" data-action="toggle-sms-drawer">Close</button>
     </div>
     <div id="sms-inbox-list" class="sms-inbox-list">
       <div class="muted">No SMS alerts yet.</div>
@@ -494,541 +148,23 @@
   </aside>
 
   <main id="main-content" class="container">
-    <!-- TAB 1: OVERVIEW -->
-    <section id="tab-overview" class="tab-panel active" role="tabpanel">
-      <div class="hero-card glass">
-        <div class="hero-content">
-          <div class="eyebrow-badge">Pan-India &amp; Global GPS • Area-Only Captains • Zero-Trust Shield</div>
-          <h1>When AI cannot help,<br /><span class="gradient-text">connect local verified humans.</span></h1>
-          <p class="hero-desc">
-            Set your Country, State, District &amp; Pincode—or turn ON the <strong>Device GPS button</strong> to lock your exact street coordinates.
-            The map shows <strong>your exact location</strong> and <strong>ONLY verified Captains in your local area</strong>.
-            If you travel to another city, GPS automatically updates your map and area Captains.
-          </p>
-          <div class="hero-cta-row">
-            <button type="button" class="btn btn-primary" id="hero-req-btn" onclick="switchTab('request')">Create Help Request</button>
-            <button type="button" class="btn btn-emergency" id="hero-demo-btn" onclick="runElderlyFallDemo()">Run Local Demo: Elderly Fall (Red)</button>
-            <button type="button" class="btn btn-ghost" onclick="switchTab('mission')">Open Live Street Map</button>
-          </div>
-          <div class="hero-metrics">
-            <div class="metric-chip"><span class="metric-val" id="m-helpers">0</span><span class="metric-lbl">Area Captains</span></div>
-            <div class="metric-chip"><span class="metric-val" id="m-resources">0</span><span class="metric-lbl">Area Hubs</span></div>
-            <div class="metric-chip"><span class="metric-val" id="m-active-city">--</span><span class="metric-lbl">Locked Area</span></div>
-            <div class="metric-chip"><span class="metric-val">100%</span><span class="metric-lbl">OTP + ID + PIN</span></div>
-          </div>
-        </div>
-        <div class="hero-visual">
-          <div class="shield-showcase">
-            <div class="shield-header">
-              <span class="shield-badge">HUMANNET FIELD SHIELD SECURITY</span>
-              <span class="status-pill green">GPS + DB LOCKED</span>
-            </div>
-            <ul class="security-checklist">
-              <li><span class="chk" aria-hidden="true">&#10003;</span> <strong>Pan-India &amp; Global Area Locking</strong> — Country, State, District, Pincode + Auto GPS Sync</li>
-              <li><span class="chk" aria-hidden="true">&#10003;</span> <strong>Distinct Map Symbols &amp; Legend</strong> — Your exact GPS pin vs. Area Captains clearly marked</li>
-              <li><span class="chk" aria-hidden="true">&#10003;</span> <strong>Permanent Unique-Phone DB</strong> — Accounts stay saved permanently across restarts (no duplicates)</li>
-              <li><span class="chk" aria-hidden="true">&#10003;</span> <strong>Fast AI Help Assistant</strong> — Instant Hindi/Hinglish/English answers &amp; First-Aid guidance</li>
-              <li><span class="chk" aria-hidden="true">&#10003;</span> <strong>4-Digit Doorstep PIN &amp; SOS</strong> — Bidirectional SMS dispatch &amp; 112 escalation</li>
-            </ul>
-            <div class="formula-box">
-              <div class="formula-label">Matchmaking AI Formula</div>
-              <code>MatchScore = w1(Dist) + w2(Skill) + w3(Avail) + w4(Trust) + w5(Lang) + w6(Safety)</code>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="section-grid-3">
-        <article class="feature-card glass">
-          <div class="icon-ring cyan">GPS</div>
-          <h3>Exact Device GPS &amp; Auto-City Sync</h3>
-          <p>Turn ON the GPS button to immediately track your device coordinates, pinpoint you on the street map, and filter ONLY Captains in your local area.</p>
-          <button type="button" class="text-link" onclick="switchTab('mission')">Open Live Street Map &rarr;</button>
-        </article>
-        <article class="feature-card glass">
-          <div class="icon-ring amber">4-PIN</div>
-          <h3>Bidirectional SMS &amp; 4-Digit PIN</h3>
-          <p>Requests alert local Captains via SMS; Captain acceptance immediately sends a cryptographic 4-digit Start-Help PIN to the Requester.</p>
-          <button type="button" class="text-link" onclick="switchTab('request')">Create Request &rarr;</button>
-        </article>
-        <article class="feature-card glass">
-          <div class="icon-ring emerald">AI+KYC</div>
-          <h3>AI Assistant &amp; Verified Captains</h3>
-          <p>Ask our fast AI Assistant anytime for area Captains, nearby hospitals/police, PIN help, or immediate emergency first-aid steps.</p>
-          <button type="button" class="text-link" onclick="toggleAiChat(true)">Open AI Assistant &rarr;</button>
-        </article>
-      </div>
-    </section>
-
-    <!-- TAB 2: REQUEST HELP & AI MATCHING -->
-    <section id="tab-request" class="tab-panel" role="tabpanel">
-      <div class="two-col-layout">
-        <div class="card glass">
-          <div class="card-header">
-            <h2>Request Help (Area Locked)</h2>
-            <button type="button" class="btn btn-xs btn-primary" onclick="enableAndLockDeviceGPS(false)">Lock My Exact GPS</button>
-          </div>
-
-          <div class="preset-chips">
-            <button type="button" class="chip-btn" onclick="setPrompt('Meri 70 saal ki dadi ghar par akeeli hain. Aaj shaam ko koi 1 ghante ke liye khana aur dawai check kar sakta hai?')">Dadi Care (Hinglish)</button>
-            <button type="button" class="chip-btn danger" onclick="setPrompt('Mujhe madad chahiye, mere papa gir gaye hain aur unhe turant first aid chahiye!')">Papa Fall Emergency</button>
-            <button type="button" class="chip-btn" onclick="setPrompt('Solo female traveler needs trusted female companion for safe route at night')">Solo Female Safety</button>
-            <button type="button" class="chip-btn" onclick="setPrompt('Student ko kal exam se pehle maths padhne ke liye 1 hour study help chahiye')">Exam Study Buddy</button>
-          </div>
-
-          <form id="request-form" onsubmit="submitHelpRequest(event)">
-            <div class="gps-enable-banner">
-              <label class="checkbox-pill" style="border-color: rgba(56,189,248,0.5);">
-                <input type="checkbox" id="req-gps-enable" checked onchange="syncReqGpsCheckbox()" />
-                <span><strong>Enable GPS Location Sharing</strong> (Alerts ONLY Captains in your local area)</span>
-              </label>
-              <small id="gps-coord-readout" class="muted">Locked Area Ready</small>
-            </div>
-
-            <div class="form-group">
-              <label for="raw-text">Describe what help is needed (Hindi / Hinglish / English)</label>
-              <div class="textarea-wrap">
-                <textarea id="raw-text" rows="4" placeholder="e.g., Meri 70 saal ki dadi ghar par akeeli hain..." oninput="debouncedAnalyze()"></textarea>
-                <button type="button" id="voice-btn" class="voice-btn" onclick="toggleVoiceInput()">Mic Voice</button>
-              </div>
-              <small id="voice-status" class="muted"></small>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="beneficiary-name">Beneficiary / Family Member</label>
-                <input id="beneficiary-name" type="text" value="Kamla Devi (70 yrs)" />
-              </div>
-              <div class="form-group">
-                <label for="area-name">Local Area / Landmark</label>
-                <input id="area-name" type="text" value="" placeholder="Exact street / landmark" />
-              </div>
-            </div>
-
-            <div class="form-row-3">
-              <div class="form-group">
-                <label for="need-category">Category</label>
-                <select id="need-category" onchange="debouncedAnalyze()">
-                  <option value="">Auto-Detect by AI</option>
-                  <option value="elderly_care">Elderly Care</option>
-                  <option value="medical_support">Medical Support</option>
-                  <option value="safety_escort">Safety Escort</option>
-                  <option value="study_help">Study Help</option>
-                  <option value="form_translation">Form / Translation</option>
-                  <option value="transport">Transport / Mobility</option>
-                  <option value="repair_trade">Repair / Trade</option>
-                  <option value="disaster_relief">Disaster Relief</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="radius-km">Search Radius</label>
-                <select id="radius-km">
-                  <option value="3">3 km</option>
-                  <option value="6" selected>6 km (Local Area)</option>
-                  <option value="12">12 km</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="channel-select">Channel</label>
-                <select id="channel-select">
-                  <option value="web">Web App</option>
-                  <option value="voice">Voice AI</option>
-                  <option value="whatsapp">WhatsApp Bot</option>
-                  <option value="sms">Offline SMS</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="toggle-row">
-              <label class="checkbox-pill"><input type="checkbox" id="female-pref" onchange="debouncedAnalyze()" /><span>Female Helper Preference</span></label>
-              <label class="checkbox-pill"><input type="checkbox" id="family-circle" checked /><span>Family Circle Live Monitor</span></label>
-              <label class="checkbox-pill emergency-chk"><input type="checkbox" id="force-emergency" /><span>Immediate Red SOS</span></label>
-            </div>
-
-            <button type="submit" class="btn btn-primary btn-full">Analyze, Alert Area Captains via SMS &amp; Match</button>
-          </form>
-
-          <div id="ai-preview-box" class="ai-preview-box">
-            <div class="preview-title">
-              <span>Live AI Need &amp; Risk Preview</span>
-              <span id="preview-risk-badge" class="risk-badge green">GREEN</span>
-            </div>
-            <div id="preview-details" class="preview-grid">
-              <span class="muted">Type or select a scenario above to see real-time AI classification...</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="card glass">
-          <div class="card-header">
-            <h2>Local Area Captains &amp; SMS Dispatch</h2>
-            <span id="active-request-badge" class="pill-tag">Awaiting Request</span>
-          </div>
-          <div id="match-summary" class="match-summary hidden"></div>
-          <div id="matched-helpers-list" class="helpers-list">
-            <div class="empty-state">
-              Submit a help request to automatically alert verified Captains inside your local GPS area via SMS.
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: LIVE GPS TRACKING, 4-DIGIT PIN, SOS & MASKED CHAT -->
-    <section id="tab-mission" class="tab-panel" role="tabpanel">
-      <div class="mission-selector card glass">
-        <div class="mission-selector-row">
-          <div>
-            <h2 style="margin:0;">Live Street GPS Checking, 4-Digit Doorstep PIN &amp; SOS</h2>
-            <small class="muted">Your exact GPS pin, local area Captains, live route trail, doorstep PIN verification &amp; Safety Guardian chat</small>
-          </div>
-          <div class="mission-controls">
-            <label for="mission-select" class="sr-only">Select Mission</label>
-            <select id="mission-select" aria-label="Select Mission" onchange="loadMissionDetail(this.value)"></select>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="refreshMissions()">Refresh</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="two-col-layout">
-        <div class="card glass">
-          <div class="card-header">
-            <h3>Live Street GPS &amp; Navigation</h3>
-            <div style="display:flex; gap:0.45rem; align-items:center;">
-              <button type="button" class="btn btn-xs btn-primary" onclick="state.tripNavigator ? state.tripNavigator.locateMe() : enableAndLockDeviceGPS(false)">My Location</button>
-              <span id="mission-status-pill" class="status-pill green">GPS READY</span>
-            </div>
-          </div>
-
-          <div class="nav-dest-bar">
-            <label for="nav-dest-select" class="sr-only">Navigation Destination</label>
-            <select id="nav-dest-select" aria-label="Select Navigation Destination" onchange="onNavDestinationChange('trip')">
-              <option value="">Select destination (or tap anywhere on map)...</option>
-            </select>
-            <button type="button" class="btn btn-xs btn-emerald" onclick="state.tripNavigator && state.tripNavigator.startNavigation()">Start Navigation</button>
-            <button type="button" class="btn btn-xs btn-danger" onclick="state.tripNavigator && state.tripNavigator.stopNavigation()">Stop Navigation</button>
-          </div>
-
-          <div class="map-frame">
-            <div id="trip-leaflet-map" class="leaflet-box" aria-label="Live Street GPS and Navigation Map"></div>
-            <div id="trip-nav-hud" class="nav-hud-strip" aria-live="polite"></div>
-            <div id="gps-telemetry-strip" class="gps-strip">
-              <span>GPS Ready</span>
-              <span>ETA: --</span>
-              <span>Check-In: OK</span>
-            </div>
-            <!-- Explicit Symbol Legend below Map -->
-            <div class="map-legend-panel" aria-label="Map Symbol Legend">
-              <span class="legend-item">
-                <span class="legend-sym sym-me" aria-hidden="true"></span>
-                <span><strong>Blue Dot + Cone</strong> = Your Exact GPS &amp; Heading</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-sym sym-dest" aria-hidden="true"></span>
-                <span><strong>Red Pin &amp; Route</strong> = Destination &amp; OSRM Path</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-sym sym-cap" aria-hidden="true"></span>
-                <span><strong>Green Shield</strong> = Area Captains (Your Area Only)</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-sym sym-enroute" aria-hidden="true"></span>
-                <span><strong>Amber Pulse</strong> = Assigned En-Route Captain</span>
-              </span>
-            </div>
-          </div>
-
-          <div class="trip-actions-row">
-            <button type="button" class="btn btn-sm btn-primary" id="auto-gps-btn" onclick="toggleAutoGPS()">Start Live GPS Tracking</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="watch-device-gps-btn" onclick="toggleDeviceWatchGPS()">Stream My Device GPS</button>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="simulateHelperStep()">Step GPS Closer</button>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="sendSafetyCheckin()">Pulse "I'm Safe"</button>
-            <button type="button" class="btn btn-sm btn-danger" onclick="triggerMissionSOS()">SOS Panic</button>
-          </div>
-
-          <div id="sos-dispatch-panel" class="sos-dispatch-panel hidden">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>RED SOS DISPATCH ACTIVE</strong>
-              <button type="button" class="btn btn-xs btn-emerald" id="resolve-sos-btn" onclick="resolveMissionSOS()">Mark Safe / Resolve SOS</button>
-            </div>
-            <div id="sos-dispatch-details" class="muted" style="margin-top:0.45rem;"></div>
-          </div>
-
-          <div class="pin-security-box">
-            <div class="pin-header">
-              <strong>Doorstep 4-Digit Start-Help PIN Verification</strong>
-              <span id="pin-status-badge" class="pill-tag">PENDING</span>
-            </div>
-            <div class="pin-grid">
-              <div class="pin-requester-view" id="pin-requester-view">
-                <div class="muted" id="pin-role-hint">Requester Secret PIN (Share at doorstep only):</div>
-                <div class="pin-digits" id="display-start-pin">----</div>
-                <small class="muted" id="share-token-text">Family Live Token: --</small>
-              </div>
-              <div class="pin-helper-entry" id="pin-captain-entry">
-                <label for="helper-pin-input">Captain enters Requester's 4-digit PIN:</label>
-                <div class="pin-input-row">
-                  <input id="helper-pin-input" type="text" maxlength="4" placeholder="4-digit PIN" />
-                  <button type="button" class="btn btn-primary btn-sm" onclick="verifyStartPin()">Verify &amp; Enable Work</button>
-                </div>
-                <small id="pin-feedback" class="muted"></small>
-              </div>
-            </div>
-          </div>
-
-          <div id="complete-mission-box" class="complete-box">
-            <h4>Complete Help &amp; Update Captain Trust Score</h4>
-            <div class="form-row">
-              <label for="rating-stars" class="sr-only">Rating Stars</label>
-              <select id="rating-stars" aria-label="Rating Stars">
-                <option value="5">5 Stars — Exceptional &amp; Safe</option>
-                <option value="4">4 Stars — Reliable Help</option>
-                <option value="3">3 Stars — Average</option>
-              </select>
-              <label for="thank-you-note" class="sr-only">Thank-you note</label>
-              <input id="thank-you-note" type="text" aria-label="Thank-you note" placeholder="Thank-you note..." value="Reached on time and handled with care!" />
-              <button type="button" class="btn btn-emerald btn-sm" onclick="completeMission()">Complete &amp; Rate</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="card glass">
-          <div class="card-header">
-            <h3>Masked Safe Chat &amp; Safety Guardian AI</h3>
-            <span class="pill-tag">Numbers Hidden</span>
-          </div>
-
-          <div id="assigned-helper-shield" class="helper-shield-mini">
-            <span class="muted">Waiting for Captain assignment or acceptance.</span>
-          </div>
-
-          <div id="chat-messages" class="chat-box" aria-live="polite"></div>
-
-          <div class="chat-test-hints">
-            <span class="muted">Test Safety AI:</span>
-            <button type="button" class="chip-btn" onclick="sendChatPreset('Namaste, I am 4 mins away.')">Safe Update</button>
-            <button type="button" class="chip-btn warn" onclick="sendChatPreset('Call me directly on 9811223344')">Test Phone Mask</button>
-            <button type="button" class="chip-btn danger" onclick="sendChatPreset('Send 500 advance on GPay and share your OTP')">Test Scam Block</button>
-          </div>
-
-          <form class="chat-form" onsubmit="sendChatMessage(event)">
-            <label for="chat-input" class="sr-only">Masked Chat Message</label>
-            <input id="chat-input" type="text" aria-label="Masked Chat Message" placeholder="Type masked message (Safety Guardian AI active)..." />
-            <button type="submit" class="btn btn-primary btn-sm">Send</button>
-          </form>
-
-          <div id="safety-guardian-alert" class="guardian-alert hidden" role="alert"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: AREA CAPTAIN HUB (Only Captains in User's Locked Area!) -->
-    <section id="tab-helper" class="tab-panel" role="tabpanel">
-      <div class="two-col-layout">
-        <div class="card glass">
-          <div class="card-header">
-            <h2>Verified Captains in Your Area (<span id="roster-city-label">Locked Zone</span>)</h2>
-            <span class="pill-tag">Area-Only Isolation</span>
-          </div>
-          <div id="captain-roster" class="helpers-list"></div>
-        </div>
-
-        <div class="stack-col">
-          <div class="card glass" id="captain-duty-box">
-            <div class="card-header">
-              <h3>Incoming Help Requests &amp; SMS Duty Alerts</h3>
-              <span class="pill-tag" id="duty-lock-badge">Local GPS Zone</span>
-            </div>
-            <div id="incoming-requests-list" class="helpers-list">
-              <div class="empty-state">Sign in as a Captain to accept requests inside your local GPS zone.</div>
-            </div>
-          </div>
-
-          <div class="card glass" id="captain-inspector-box">
-            <div class="card-header">
-              <h3>Captain Profile &amp; ID Proof Inspector</h3>
-              <span class="pill-tag">Verified Shield Card</span>
-            </div>
-            <div id="captain-inspector-body" class="muted">
-              Click <strong>Inspect Profile</strong> on any Captain card to view their ID verification, certifications, reliability, bio, and Safety Tag ID.
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 5: COMMUNITY RESOURCE MAP, OFFLINE SMS & IOT -->
-    <section id="tab-community" class="tab-panel" role="tabpanel">
-      <div class="two-col-layout">
-        <div class="card glass">
-          <div class="card-header">
-            <h2>Area Map &amp; Hubs (<span id="map-city-label">Locked Zone</span>)</h2>
-            <label for="resource-filter" class="sr-only">Filter Resources</label>
-            <select id="resource-filter" aria-label="Filter Area Resources" onchange="loadResources()" style="width:auto;">
-              <option value="">All Area Hubs</option>
-              <option value="clinic">Clinics &amp; Hospitals</option>
-              <option value="blood_bank">Blood Banks</option>
-              <option value="shelter">Night Shelters</option>
-              <option value="pharmacy">24x7 Pharmacies</option>
-              <option value="police">Police Stations</option>
-              <option value="food_bank">Food Banks</option>
-              <option value="cooling_center">Cooling Centers</option>
-              <option value="kiosk">Solar Help Kiosks</option>
-            </select>
-          </div>
-          <div class="nav-dest-bar">
-            <label for="community-nav-dest-select" class="sr-only">Community Map Destination</label>
-            <select id="community-nav-dest-select" aria-label="Select Area Hub or Captain Destination" onchange="onNavDestinationChange('community')">
-              <option value="">Select destination (or tap anywhere on map)...</option>
-            </select>
-            <button type="button" class="btn btn-xs btn-emerald" onclick="state.communityNavigator && state.communityNavigator.startNavigation()">Start Navigation</button>
-            <button type="button" class="btn btn-xs btn-danger" onclick="state.communityNavigator && state.communityNavigator.stopNavigation()">Stop Navigation</button>
-          </div>
-          <div class="map-frame">
-            <div id="community-leaflet-map" class="leaflet-box" aria-label="Area Community Map"></div>
-            <div id="community-nav-hud" class="nav-hud-strip" aria-live="polite"></div>
-            <div class="map-legend-panel" aria-label="Community Map Symbol Legend">
-              <span class="legend-item">
-                <span class="legend-sym sym-me" aria-hidden="true"></span>
-                <span><strong>Blue Dot + Cone</strong> = Your Exact GPS &amp; Heading</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-sym sym-dest" aria-hidden="true"></span>
-                <span><strong>Red Pin &amp; Route</strong> = Destination &amp; OSRM Path</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-sym sym-cap" aria-hidden="true"></span>
-                <span><strong>Green Shield</strong> = Area Verified Captains</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-sym sym-hub" aria-hidden="true"></span>
-                <span><strong>Red/Amber Dots</strong> = Hospitals, Police &amp; Shelters</span>
-              </span>
-            </div>
-          </div>
-          <div id="resource-list" class="resource-list"></div>
-        </div>
-
-        <div class="stack-col">
-          <div class="card glass">
-            <div class="card-header">
-              <h3>Offline / SMS &amp; IVR Mode</h3>
-              <span class="pill-tag">Zero Internet Access</span>
-            </div>
-            <p class="muted">Simulates sending an SMS to HumanNet Gateway (56767) when mobile data is unavailable.</p>
-            <div class="preset-chips">
-              <button type="button" class="chip-btn" onclick="setSMS('HELP Dadi ko khana aur dawai check karwani hai')">SMS: Dadi Help</button>
-              <button type="button" class="chip-btn danger" onclick="setSMS('SOS Mere papa gir gaye hain')">SMS: SOS Fall</button>
-              <button type="button" class="chip-btn" onclick="setSMS('STATUS 2')">SMS: Check Status</button>
-            </div>
-            <form class="sms-form" onsubmit="simulateSMS(event)">
-              <label for="sms-input" class="sr-only">SMS Command</label>
-              <input id="sms-input" type="text" aria-label="SMS Command" value="HELP Dadi ko khana aur dawai check karwani hai" />
-              <button type="submit" class="btn btn-primary btn-sm">Send SMS</button>
-            </form>
-            <div id="sms-reply-box" class="sms-terminal">
-              <div class="muted">SMS Gateway Ready...</div>
-            </div>
-          </div>
-
-          <div class="card glass">
-            <div class="card-header">
-              <h3>Future Hardware &amp; Edge IoT Simulator</h3>
-              <span class="pill-tag">ESP32 / GPS / GSM</span>
-            </div>
-            <p class="muted">Trigger real-time RED emergencies in your active GPS zone from physical safety devices.</p>
-            <div class="iot-grid">
-              <button type="button" class="iot-btn" onclick="triggerIoT('sos_band')"><strong>HumanNet SOS Band</strong><span>1-Button GPS Panic Alert</span></button>
-              <button type="button" class="iot-btn" onclick="triggerIoT('home_care_hub')"><strong>Home Care Hub</strong><span>Elderly Fall + Inactivity</span></button>
-              <button type="button" class="iot-btn" onclick="triggerIoT('community_kiosk')"><strong>Solar Help Kiosk</strong><span>Offline Public SOS Beacon</span></button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 6: LOCKED AUTHORITY & SAFETY DASHBOARD -->
-    <section id="tab-admin" class="tab-panel" role="tabpanel">
-      <div class="kpi-row" id="admin-kpis"></div>
-      <div class="two-col-layout">
-        <div class="card glass">
-          <div class="card-header">
-            <h2>Hotspots &amp; Resource Shortage Alerts</h2>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="loadAdminOverview()">Refresh Telemetry</button>
-          </div>
-          <div id="admin-gaps" class="gaps-list"></div>
-          <h3>Active Safety &amp; Fraud Reports</h3>
-          <div id="admin-reports" class="reports-list"></div>
-        </div>
-
-        <div class="card glass">
-          <div class="card-header">
-            <h2>Anonymous Safety &amp; Fraud Reporting</h2>
-            <span class="pill-tag">Zero-Tolerance Shield</span>
-          </div>
-          <form onsubmit="submitSafetyReport(event)">
-            <div class="form-group">
-              <label for="rep-category">Incident Category</label>
-              <select id="rep-category">
-                <option value="CASH_EXTORTION">Cash / Advance Payment Demand</option>
-                <option value="HARASSMENT">Harassment / Unsafe Behavior</option>
-                <option value="FAKE_PROFILE">Fake Profile / Identity Mismatch</option>
-                <option value="OTP_PHISHING">OTP / Password Phishing</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="rep-desc">Incident Details</label>
-              <textarea id="rep-desc" rows="3" placeholder="Describe the safety concern anonymously..."></textarea>
-            </div>
-            <label class="checkbox-pill">
-              <input type="checkbox" id="rep-anon" checked />
-              <span>Submit Anonymously (Identity Protected)</span>
-            </label>
-            <button type="submit" class="btn btn-danger btn-full" style="margin-top:0.75rem;">Submit Safety Report</button>
-          </form>
-          <div id="report-feedback" class="muted" style="margin-top:0.6rem;"></div>
-        </div>
-      </div>
-    </section>
+    {% include "partials/_tab_overview.html" %}
+    {% include "partials/_tab_request.html" %}
+    {% include "partials/_tab_mission.html" %}
+    {% include "partials/_tab_helper.html" %}
+    {% include "partials/_tab_community.html" %}
+    {% include "partials/_tab_admin.html" %}
   </main>
 
-  <!-- FLOATING FAST AI HELP ASSISTANT WIDGET -->
-  <div id="ai-assistant-root" class="ai-assistant-root">
-    <div id="ai-chat-box" class="ai-chat-box glass hidden" role="dialog" aria-label="HumanNet AI Help Assistant">
-      <div class="ai-chat-header">
-        <div>
-          <div class="ai-chat-title">HumanNet AI Assistant</div>
-          <div class="ai-chat-sub">Fast &amp; Accurate • English / Hinglish</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="toggleAiChat(false)" aria-label="Close AI Assistant">Close</button>
-      </div>
-      <div id="ai-chat-messages" class="ai-chat-messages" aria-live="polite">
-        <div class="ai-msg bot">
-          Namaste! Ask me about Captains in your area, exact GPS tracking, 4-digit PIN safety, nearest hospital/police, or emergency first-aid.
-        </div>
-      </div>
-      <div class="ai-quick-chips">
-        <button type="button" class="chip-btn" onclick="askAiPreset('Mere area me kitne Captains hain?')">Area Captains?</button>
-        <button type="button" class="chip-btn" onclick="askAiPreset('Nearest hospital and police station')">Hospital / Police</button>
-        <button type="button" class="chip-btn" onclick="askAiPreset('How does 4-digit PIN work?')">4-Digit PIN?</button>
-        <button type="button" class="chip-btn danger" onclick="askAiPreset('First aid emergency steps')">First-Aid</button>
-      </div>
-      <form class="ai-chat-form" onsubmit="sendAiAssistantMessage(event)">
-        <label for="ai-chat-input" class="sr-only">Ask AI Assistant</label>
-        <input id="ai-chat-input" type="text" placeholder="Ask anything (Hindi/Hinglish/English)..." autocomplete="off" />
-        <button type="submit" class="btn btn-primary btn-sm">Ask</button>
-      </form>
-    </div>
+  {% include "partials/_ai_assistant.html" %}
 
-    <button type="button" id="ai-chat-fab" class="ai-chat-fab" onclick="toggleAiChat()" aria-expanded="false" aria-controls="ai-chat-box">
-      <span class="ai-fab-dot" aria-hidden="true"></span>
-      <span>AI Help Assistant</span>
-    </button>
-  </div>
-
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="{{ url_for('static', filename='js/gps-nav.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-hidden="true"></div>
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script defer src="{{ url_for('static', filename='js/gps-nav.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/auth.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/maps.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/missions.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/events.js') }}"></script>
 </body>
 </html>

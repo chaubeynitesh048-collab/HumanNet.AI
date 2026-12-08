@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,6 +26,40 @@ YELLOW_SIGNALS = (
     "leak", "short circuit", "power cut", "stranded",
 )
 
+_TIER_CONFIG: tuple[tuple[str, str, bool, list[str]], ...] = (
+    (
+        "RED",
+        "emergency",
+        True,
+        [
+            "Nearest First-Aid Verified Responders",
+            "Family Circle & Emergency Contacts",
+            "Official Emergency Dispatch (112 / 108 Ambulance)",
+        ],
+    ),
+    (
+        "ORANGE",
+        "urgent",
+        False,
+        [
+            "Police-Verified & Govt-ID Helpers",
+            "Family Circle Guardian Live Feed",
+        ],
+    ),
+    (
+        "YELLOW",
+        "urgent",
+        False,
+        ["Nearby Fast-Response Verified Helpers"],
+    ),
+    (
+        "GREEN",
+        "normal",
+        False,
+        ["Verified Community Helpers"],
+    ),
+)
+
 
 @dataclass
 class RiskAssessment:
@@ -40,6 +73,7 @@ class RiskAssessment:
     escalation_targets: list[str]
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize risk assessment fields to a JSON-friendly dictionary."""
         return {
             "risk_tier": self.risk_tier,
             "urgency_level": self.urgency_level,
@@ -60,15 +94,16 @@ class RiskUrgencyAI:
         channel: str = "web",
         force_emergency: bool = False,
     ) -> RiskAssessment:
+        """Assess life-safety risk score and assign GREEN, YELLOW, ORANGE, or RED tier."""
         lower = (raw_text or "").lower()
         score = 12.0
         reasons: list[str] = []
 
-        red_hits = [s for s in RED_SIGNALS if re.search(rf"\b{re.escape(s)}\b", lower) or s in lower]
+        red_hits = [s for s in RED_SIGNALS if s in lower]
         orange_hits = [s for s in ORANGE_SIGNALS if s in lower]
         yellow_hits = [s for s in YELLOW_SIGNALS if s in lower]
 
-        if force_emergency or channel in ("iot_band", "kiosk") and "fall" in lower:
+        if force_emergency or (channel in ("iot_band", "kiosk") and "fall" in lower):
             score += 75.0
             reasons.append("Hardware SOS / manual emergency trigger activated")
 
@@ -97,34 +132,18 @@ class RiskUrgencyAI:
 
         score = round(min(99.0, max(5.0, score)), 1)
 
-        if score >= 78.0 or force_emergency or (red_hits and len(red_hits) >= 1 and interpreted.need_type in ("medical_support", "disaster_relief", "elderly_care")):
-            risk_tier = "RED"
-            urgency_level = "emergency"
-            auto_escalate = True
-            escalation_targets = [
-                "Nearest First-Aid Verified Responders",
-                "Family Circle & Emergency Contacts",
-                "Official Emergency Dispatch (112 / 108 Ambulance)",
-            ]
+        if score >= 78.0 or force_emergency or (
+            red_hits and interpreted.need_type in ("medical_support", "disaster_relief", "elderly_care")
+        ):
+            tier_idx = 0
         elif score >= 52.0:
-            risk_tier = "ORANGE"
-            urgency_level = "urgent"
-            auto_escalate = False
-            escalation_targets = [
-                "Police-Verified & Govt-ID Helpers",
-                "Family Circle Guardian Live Feed",
-            ]
+            tier_idx = 1
         elif score >= 30.0:
-            risk_tier = "YELLOW"
-            urgency_level = "urgent"
-            auto_escalate = False
-            escalation_targets = ["Nearby Fast-Response Verified Helpers"]
+            tier_idx = 2
         else:
-            risk_tier = "GREEN"
-            urgency_level = "normal"
-            auto_escalate = False
-            escalation_targets = ["Verified Community Helpers"]
+            tier_idx = 3
 
+        risk_tier, urgency_level, auto_escalate, escalation_targets = _TIER_CONFIG[tier_idx]
         if not reasons:
             reasons.append("Standard community assistance with routine verification")
 
@@ -134,5 +153,5 @@ class RiskUrgencyAI:
             risk_score=score,
             risk_reasons=reasons,
             auto_escalate=auto_escalate,
-            escalation_targets=escalation_targets,
+            escalation_targets=list(escalation_targets),
         )

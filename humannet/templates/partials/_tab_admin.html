@@ -1,0 +1,43 @@
+    <!-- TAB 6: LOCKED AUTHORITY & SAFETY DASHBOARD -->
+    <section id="tab-admin" class="tab-panel" role="tabpanel" aria-labelledby="nav-admin" aria-hidden="true" tabindex="0">
+      <div class="kpi-row" id="admin-kpis"></div>
+      <div class="two-col-layout">
+        <div class="card glass">
+          <div class="card-header">
+            <h2>Hotspots &amp; Resource Shortage Alerts</h2>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="load-admin">Refresh Telemetry</button>
+          </div>
+          <div id="admin-gaps" class="gaps-list"></div>
+          <h3>Active Safety &amp; Fraud Reports</h3>
+          <div id="admin-reports" class="reports-list"></div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-header">
+            <h2>Anonymous Safety &amp; Fraud Reporting</h2>
+            <span class="pill-tag">Zero-Tolerance Shield</span>
+          </div>
+          <form data-submit="safety-report">
+            <div class="form-group">
+              <label for="rep-category">Incident Category</label>
+              <select id="rep-category">
+                <option value="CASH_EXTORTION">Cash / Advance Payment Demand</option>
+                <option value="HARASSMENT">Harassment / Unsafe Behavior</option>
+                <option value="FAKE_PROFILE">Fake Profile / Identity Mismatch</option>
+                <option value="OTP_PHISHING">OTP / Password Phishing</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="rep-desc">Incident Details</label>
+              <textarea id="rep-desc" rows="3" placeholder="Describe the safety concern anonymously..."></textarea>
+            </div>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="rep-anon" checked />
+              <span>Submit Anonymously (Identity Protected)</span>
+            </label>
+            <button type="submit" class="btn btn-danger btn-full" style="margin-top:0.75rem;">Submit Safety Report</button>
+          </form>
+          <div id="report-feedback" class="muted" aria-live="polite" style="margin-top:0.6rem;"></div>
+        </div>
+      </div>
+    </section>

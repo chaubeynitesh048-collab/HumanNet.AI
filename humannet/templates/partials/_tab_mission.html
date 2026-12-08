@@ -1,0 +1,129 @@
+    <!-- TAB 3: LIVE GPS TRACKING, 4-DIGIT PIN, SOS & MASKED CHAT -->
+    <section id="tab-mission" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-mission" aria-hidden="true" tabindex="0">
+      <div class="mission-selector card glass">
+        <div class="mission-selector-row">
+          <div>
+            <h2 style="margin:0;">Live Street GPS Checking, 4-Digit Doorstep PIN &amp; SOS</h2>
+            <small class="muted">Your exact GPS pin, local area Captains, live route trail, doorstep PIN verification &amp; Safety Guardian chat</small>
+          </div>
+          <div class="mission-controls">
+            <label for="mission-select" class="sr-only">Select Mission</label>
+            <select id="mission-select" aria-label="Select Mission" data-change="load-mission"></select>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="refresh-missions">Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col-layout">
+        <div class="card glass">
+          <div class="card-header">
+            <h3>Live Street GPS &amp; Navigation</h3>
+            <div style="display:flex; gap:0.45rem; align-items:center;">
+              <button type="button" class="btn btn-xs btn-primary" data-action="locate-trip">My Location</button>
+              <span id="mission-status-pill" class="status-pill green">GPS READY</span>
+            </div>
+          </div>
+
+          <div class="nav-dest-bar">
+            <label for="nav-dest-select" class="sr-only">Navigation Destination</label>
+            <select id="nav-dest-select" aria-label="Select Navigation Destination" data-change="nav-dest" data-arg="trip">
+              <option value="">Select destination (or tap anywhere on map)...</option>
+            </select>
+            <button type="button" class="btn btn-xs btn-emerald" data-action="start-nav" data-arg="trip">Start Navigation</button>
+            <button type="button" class="btn btn-xs btn-danger" data-action="stop-nav" data-arg="trip">Stop Navigation</button>
+          </div>
+
+          <div class="map-frame">
+            <div id="trip-leaflet-map" class="leaflet-box" aria-label="Live Street GPS and Navigation Map"></div>
+            <div id="trip-nav-hud" class="nav-hud-strip" aria-live="polite"></div>
+            <div id="gps-telemetry-strip" class="gps-strip">
+              <span>GPS Ready</span>
+              <span>ETA: --</span>
+              <span>Check-In: OK</span>
+            </div>
+            {{ map_legend("Map Symbol Legend", "sym-enroute", "Amber Pulse", "Assigned En-Route Captain") }}
+          </div>
+
+          <div class="trip-actions-row">
+            <button type="button" class="btn btn-sm btn-primary" id="auto-gps-btn" data-action="toggle-auto-gps">Start Live GPS Tracking</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="watch-device-gps-btn" data-action="toggle-watch-gps">Stream My Device GPS</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="step-gps">Step GPS Closer</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="safety-checkin">Pulse "I'm Safe"</button>
+            <button type="button" class="btn btn-sm btn-danger" data-action="trigger-mission-sos">SOS Panic</button>
+          </div>
+
+          <div id="sos-dispatch-panel" class="sos-dispatch-panel hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>RED SOS DISPATCH ACTIVE</strong>
+              <button type="button" class="btn btn-xs btn-emerald" id="resolve-sos-btn" data-action="resolve-sos">Mark Safe / Resolve SOS</button>
+            </div>
+            <div id="sos-dispatch-details" class="muted" style="margin-top:0.45rem;"></div>
+          </div>
+
+          <div class="pin-security-box">
+            <div class="pin-header">
+              <strong>Doorstep 4-Digit Start-Help PIN Verification</strong>
+              <span id="pin-status-badge" class="pill-tag">PENDING</span>
+            </div>
+            <div class="pin-grid">
+              <div class="pin-requester-view" id="pin-requester-view">
+                <div class="muted" id="pin-role-hint">Requester Secret PIN (Share at doorstep only):</div>
+                <div class="pin-digits" id="display-start-pin">----</div>
+                <small class="muted" id="share-token-text">Family Live Token: --</small>
+              </div>
+              <div class="pin-helper-entry" id="pin-captain-entry">
+                <label for="helper-pin-input">Captain enters Requester's 4-digit PIN:</label>
+                <div class="pin-input-row">
+                  <input id="helper-pin-input" type="text" maxlength="4" placeholder="4-digit PIN" />
+                  <button type="button" class="btn btn-primary btn-sm" data-action="verify-pin">Verify &amp; Enable Work</button>
+                </div>
+                <small id="pin-feedback" class="muted" aria-live="polite"></small>
+              </div>
+            </div>
+          </div>
+
+          <div id="complete-mission-box" class="complete-box">
+            <h4>Complete Help &amp; Update Captain Trust Score</h4>
+            <div class="form-row">
+              <label for="rating-stars" class="sr-only">Rating Stars</label>
+              <select id="rating-stars" aria-label="Rating Stars">
+                <option value="5">5 Stars — Exceptional &amp; Safe</option>
+                <option value="4">4 Stars — Reliable Help</option>
+                <option value="3">3 Stars — Average</option>
+              </select>
+              <label for="thank-you-note" class="sr-only">Thank-you note</label>
+              <input id="thank-you-note" type="text" aria-label="Thank-you note" placeholder="Thank-you note..." value="Reached on time and handled with care!" />
+              <button type="button" class="btn btn-emerald btn-sm" data-action="complete-mission">Complete &amp; Rate</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-header">
+            <h3>Masked Safe Chat &amp; Safety Guardian AI</h3>
+            <span class="pill-tag">Numbers Hidden</span>
+          </div>
+
+          <div id="assigned-helper-shield" class="helper-shield-mini">
+            <span class="muted">Waiting for Captain assignment or acceptance.</span>
+          </div>
+
+          <div id="chat-messages" class="chat-box" aria-live="polite"></div>
+
+          <div class="chat-test-hints">
+            <span class="muted">Test Safety AI:</span>
+            <button type="button" class="chip-btn" data-action="chat-preset" data-arg="Namaste, I am 4 mins away.">Safe Update</button>
+            <button type="button" class="chip-btn warn" data-action="chat-preset" data-arg="Call me directly on 9811223344">Test Phone Mask</button>
+            <button type="button" class="chip-btn danger" data-action="chat-preset" data-arg="Send 500 advance on GPay and share your OTP">Test Scam Block</button>
+          </div>
+
+          <form class="chat-form" data-submit="send-chat">
+            <label for="chat-input" class="sr-only">Masked Chat Message</label>
+            <input id="chat-input" type="text" aria-label="Masked Chat Message" placeholder="Type masked message (Safety Guardian AI active)..." />
+            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+          </form>
+
+          <div id="safety-guardian-alert" class="guardian-alert hidden" role="alert"></div>
+        </div>
+      </div>
+    </section>

@@ -214,31 +214,6 @@ html, body {
   gap: 0.65rem;
 }
 
-.role-pill {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid var(--border-glass);
-  padding: 0.3rem 0.6rem;
-  border-radius: 10px;
-  font-size: 0.78rem;
-}
-
-.role-pill select {
-  background: transparent;
-  border: none;
-  color: var(--cyan);
-  font-weight: 600;
-  outline: none;
-  cursor: pointer;
-}
-
-.role-pill select option {
-  background: #0f172a;
-  color: #f8fafc;
-}
-
 /* Main Container */
 .container {
   position: relative;
@@ -513,14 +488,14 @@ html, body {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--cyan), #0284c7);
-  color: #03111d;
+  background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+  color: #020617;
   box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);
 }
 
 .btn-emerald {
-  background: linear-gradient(135deg, var(--emerald), #059669);
-  color: #031910;
+  background: linear-gradient(135deg, #34d399, #10b981);
+  color: #02140d;
 }
 
 .btn-emergency {
@@ -1078,7 +1053,7 @@ input:focus, select:focus, textarea:focus {
 
 .toast {
   position: fixed;
-  bottom: 20px;
+  bottom: 80px;
   right: 20px;
   z-index: 50;
   background: rgba(15, 23, 42, 0.96);
@@ -1197,7 +1172,7 @@ input:focus, select:focus, textarea:focus {
 /* Real Leaflet GPS Map & Telemetry */
 .leaflet-box {
   width: 100%;
-  height: 310px;
+  height: 360px;
   border-radius: 10px;
   background: #060d1c;
   z-index: 1;
@@ -1286,34 +1261,6 @@ input:focus, select:focus, textarea:focus {
   border-radius: 10px;
   padding: 0.25rem 0.45rem;
   font-size: 0.76rem;
-}
-
-.gps-chk-lbl {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  cursor: pointer;
-  color: var(--cyan);
-  font-weight: 600;
-}
-
-.gps-chk-lbl input {
-  width: auto;
-  margin: 0;
-}
-
-.gps-top-pill select {
-  width: auto;
-  border: none;
-  background: transparent;
-  padding: 0.15rem 0.25rem;
-  font-size: 0.78rem;
-  color: #f8fafc;
-  font-weight: 600;
-}
-
-.gps-top-pill select option {
-  background: #0f172a;
 }
 
 .gps-enable-banner {
@@ -1619,101 +1566,7 @@ input:focus, select:focus, textarea:focus {
   gap: 0.45rem;
 }
 
-.toast {
-  bottom: 80px;
-}
-
-/* Live GPS Location Dot, Heading Cone & Pulsing Accuracy Circle */
-.live-gps-div-icon, .nav-dest-div-icon {
-  background: transparent;
-  border: none;
-}
-
-.live-gps-dot-wrap {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.live-gps-heading-svg {
-  position: absolute;
-  inset: 0;
-  transition: transform 0.25s linear;
-  pointer-events: none;
-}
-
-.live-gps-center-dot {
-  position: relative;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #2563eb;
-  border: 3px solid #ffffff;
-  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.42), 0 3px 10px rgba(0, 0, 0, 0.55);
-}
-
-.nav-dest-pin-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.gps-accuracy-pulse {
-  animation: gpsAccPulse 2.4s ease-in-out infinite;
-}
-
-@keyframes gpsAccPulse {
-  0%, 100% { fill-opacity: 0.16; stroke-opacity: 0.65; }
-  50% { fill-opacity: 0.30; stroke-opacity: 0.95; }
-}
-
-.legend-sym.sym-dest {
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  background: #ef4444;
-  border: 2px solid #ffffff;
-}
-
-/* Destination Bar & Live Navigation HUD */
-.nav-dest-bar {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 0.45rem;
-  align-items: center;
-  margin-bottom: 0.65rem;
-}
-
-.nav-hud-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.9rem;
-  align-items: center;
-  padding: 0.48rem 0.6rem;
-  margin-top: 0.35rem;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  font-size: 0.76rem;
-  color: #e2e8f0;
-}
-
-.nav-turn-pill {
-  background: rgba(16, 185, 129, 0.2);
-  border: 1px solid rgba(16, 185, 129, 0.45);
-  color: #6ee7b7;
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  font-weight: 600;
-}
-
 /* Floating Google Maps-Style Map Controls */
-.leaflet-box {
-  height: 360px;
-}
-
 .map-floating-controls {
   position: absolute;
   top: 10px;
@@ -1805,5 +1658,132 @@ input:focus, select:focus, textarea:focus {
   .map-ctrl-btn {
     font-size: 0.72rem;
     padding: 0.3rem 0.55rem;
+  }
+}
+
+/* Live GPS Location Dot, Heading Cone & Navigation HUD */
+.live-gps-div-icon, .nav-dest-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.live-gps-dot-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-gps-heading-svg {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.25s linear;
+  pointer-events: none;
+}
+
+.live-gps-center-dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.42), 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+
+.nav-dest-pin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gps-accuracy-pulse {
+  animation: gpsAccPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes gpsAccPulse {
+  0%, 100% { fill-opacity: 0.16; stroke-opacity: 0.65; }
+  50% { fill-opacity: 0.30; stroke-opacity: 0.95; }
+}
+
+.legend-sym.sym-dest {
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #ef4444;
+  border: 2px solid #ffffff;
+}
+
+.nav-dest-bar {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.45rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+}
+
+.nav-hud-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.9rem;
+  align-items: center;
+  padding: 0.48rem 0.6rem;
+  margin-top: 0.35rem;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 0.76rem;
+  color: #e2e8f0;
+}
+
+.nav-turn-pill {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+/* Accessibility Enhancements: High Contrast, Large Text & Reduced Motion */
+body.large-text {
+  font-size: 112%;
+}
+
+body.high-contrast {
+  --bg-deep: #000000;
+  --bg-surface: rgba(4, 9, 20, 0.96);
+  --bg-elevated: #0a1224;
+  --border-glass: rgba(255, 255, 255, 0.45);
+  --text-main: #ffffff;
+  --text-muted: #e2e8f0;
+}
+
+body.high-contrast .glass,
+body.high-contrast input,
+body.high-contrast select,
+body.high-contrast textarea {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.a11y-btn {
+  min-height: 32px;
+  font-size: 0.74rem;
+  padding: 0.25rem 0.55rem;
+}
+
+.a11y-btn[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.22);
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -2,30 +2,28 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
+from functools import lru_cache
 from werkzeug.security import generate_password_hash
 
-from humannet.database import utc_now
+from humannet.database import hash_identifier, utc_now
 
 
-def _hash_val(val: str) -> str:
-    return hashlib.sha256(val.encode("utf-8")).hexdigest()[:16]
+@lru_cache(maxsize=8)
+def _cached_demo_hash(plain_password: str) -> str:
+    """Compute and cache salted password hash once per process for fast DB seeding."""
+    return generate_password_hash(plain_password)
 
 
-def seed_database(conn: sqlite3.Connection) -> None:
-    """Populate multi-city Captains, Requesters, Admin, Community Resources, and sample missions."""
-    existing_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    if existing_users > 0:
-        return
+def _build_seed_users(now: str) -> list[tuple]:
+    """Return initial multi-city user tuples for Delhi, Banaras, and Authority Admin."""
+    user_pw = _cached_demo_hash("User@123")
+    captain_pw = _cached_demo_hash("Captain@123")
+    admin_pw = _cached_demo_hash("Admin@123")
+    _hash_val = hash_identifier
 
-    now = utc_now()
-    user_pw = generate_password_hash("User@123")
-    captain_pw = generate_password_hash("Captain@123")
-    admin_pw = generate_password_hash("Admin@123")
-
-    users = [
+    return [
         # Delhi Requesters & Family Guardians
         (
             "Ramesh Verma", "family_guardian", "HN-REQ-101", user_pw, "male",
@@ -169,24 +167,8 @@ def seed_database(conn: sqlite3.Connection) -> None:
         ),
     ]
 
-    conn.executemany(
-        """
-        INSERT INTO users (
-            name, role, humannet_code, password_hash, gender,
-            phone_raw, phone_masked, phone_hash, email,
-            country, state, district, city, pincode, lat, lng, area_name, gps_enabled,
-            languages, skills, certifications, availability_window, is_available,
-            trust_score, completed_requests, response_time_min, reliability_pct,
-            phone_verified, email_verified, gov_id_verified, gov_id_type,
-            gov_id_number_masked, gov_id_hash, gov_id_doc_name,
-            selfie_verified, police_verified, safety_tag_id, karma_points,
-            safety_gear_checked, emergency_contact_name, emergency_contact_phone, bio, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        users,
-    )
 
-    resources = [
+SEED_RESOURCES: list[tuple] = [
         # Delhi Community Resources
         ("Ram Manohar Lohia Hospital Emergency", "clinic", "India", "Delhi", "New Delhi", "Delhi", "110001", 28.6256, 77.2022, "Baba Kharak Singh Marg, New Delhi", "011-23404286", 1, "Open - Emergency Ready"),
         ("Red Cross Blood Bank Central", "blood_bank", "India", "Delhi", "New Delhi", "Delhi", "110001", 28.6211, 77.2116, "1 Red Cross Road, Sansad Marg", "011-23711551", 1, "All Major Groups Available"),
@@ -205,15 +187,9 @@ def seed_database(conn: sqlite3.Connection) -> None:
         ("Assi Ghat Solar Help Kiosk #12", "kiosk", "India", "Uttar Pradesh", "Varanasi", "Banaras", "221005", 25.2896, 83.0067, "Assi Ghat Promenade, Banaras", "SMS: 56767", 1, "Online + Solar 97%"),
     ]
 
-    conn.executemany(
-        """
-        INSERT INTO community_resources (name, category, country, state, district, city, pincode, lat, lng, address, phone, open_24x7, capacity_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        resources,
-    )
 
-    sample_requests = [
+def _build_seed_requests(now: str) -> list[tuple]:
+    return [
         (
             2, None, "Ananya Sharma",
             "Mujhe exam se pehle calculus aur statistics samajhne ke liye 1 ghante ki study help chahiye.",
@@ -236,6 +212,36 @@ def seed_database(conn: sqlite3.Connection) -> None:
         ),
     ]
 
+
+def seed_database(conn: sqlite3.Connection) -> None:
+    """Populate multi-city Captains, Requesters, Admin, Community Resources, and sample missions."""
+    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0:
+        return
+
+    now = utc_now()
+    conn.executemany(
+        """
+        INSERT INTO users (
+            name, role, humannet_code, password_hash, gender,
+            phone_raw, phone_masked, phone_hash, email,
+            country, state, district, city, pincode, lat, lng, area_name, gps_enabled,
+            languages, skills, certifications, availability_window, is_available,
+            trust_score, completed_requests, response_time_min, reliability_pct,
+            phone_verified, email_verified, gov_id_verified, gov_id_type,
+            gov_id_number_masked, gov_id_hash, gov_id_doc_name,
+            selfie_verified, police_verified, safety_tag_id, karma_points,
+            safety_gear_checked, emergency_contact_name, emergency_contact_phone, bio, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        _build_seed_users(now),
+    )
+    conn.executemany(
+        """
+        INSERT INTO community_resources (name, category, country, state, district, city, pincode, lat, lng, address, phone, open_24x7, capacity_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        SEED_RESOURCES,
+    )
     conn.executemany(
         """
         INSERT INTO help_requests (
@@ -248,5 +254,5 @@ def seed_database(conn: sqlite3.Connection) -> None:
             ai_confidence, ai_provider, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        sample_requests,
+        _build_seed_requests(now),
     )

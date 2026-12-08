@@ -1,0 +1,15 @@
+[project]
+name = "humannet-ai"
+version = "2.2.0"
+description = "Hyperlocal GPS-locked AI + Verified Human Help & Emergency Response Network"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "Flask>=3.0.0",
+    "python-dotenv>=1.0.0",
+    "gunicorn>=21.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

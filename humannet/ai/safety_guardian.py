@@ -8,27 +8,50 @@ from typing import Any
 
 
 OTP_PHISHING_PATTERNS = (
-    r"\b(?:otp|pin|cvv|upi\s*pin|password|passcode|bank\s*code|atm\s*pin)\b",
-    r"(?:share|bhejo|batao|send|tell).{0,20}\b(?:otp|pin|code|password)\b",
-    r"\bstart\s*pin\b.{0,20}(?:chat|phone|whatsapp|abhi|before)",
+    re.compile(r"\b(?:otp|pin|cvv|upi\s*pin|password|passcode|bank\s*code|atm\s*pin)\b"),
+    re.compile(r"(?:share|bhejo|batao|send|tell).{0,20}\b(?:otp|pin|code|password)\b"),
+    re.compile(r"\bstart\s*pin\b.{0,20}(?:chat|phone|whatsapp|abhi|before)"),
 )
 
 CASH_SCAM_PATTERNS = (
-    r"(?:send|pay|transfer|bhejo|advance|deposit).{0,25}(?:\u20b9|rs\.?|inr|rupees|money|cash|gpay|phonepe|paytm|upi)",
-    r"(?:upi|gpay|paytm|phonepe)\s*(?:pe|par|karo|bhejo|id)",
-    r"\b(?:advance\s*fee|registration\s*fee|booking\s*charge)\b",
+    re.compile(r"(?:send|pay|transfer|bhejo|advance|deposit).{0,25}(?:\u20b9|rs\.?|inr|rupees|money|cash|gpay|phonepe|paytm|upi)"),
+    re.compile(r"(?:upi|gpay|paytm|phonepe)\s*(?:pe|par|karo|bhejo|id)"),
+    re.compile(r"\b(?:advance\s*fee|registration\s*fee|booking\s*charge)\b"),
 )
 
 HARASSMENT_PATTERNS = (
-    r"\b(?:kill|rape|blackmail|extort|nude|sex|threat|mar\s*dunga)\b",
-    r"(?:come|aao|milne).{0,20}(?:alone|akele|hotel|isolated|sunsaan)",
+    re.compile(r"\b(?:kill|rape|blackmail|extort|nude|sex|threat|mar\s*dunga)\b"),
+    re.compile(r"(?:come|aao|milne).{0,20}(?:alone|akele|hotel|isolated|sunsaan)"),
 )
 
 PROHIBITED_TASK_PATTERNS = (
-    r"\b(?:weapon|gun|bomb|drugs|weed|cocaine|hack\s*account|steal|fake\s*id|bribe)\b",
+    re.compile(r"\b(?:weapon|gun|bomb|drugs|weed|cocaine|hack\s*account|steal|fake\s*id|bribe)\b"),
 )
 
 RAW_PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+91[-\s]?)?[6-9]\d{9}(?!\d)")
+
+_SEVERITY_RANK = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+
+_THREAT_RULES: tuple[tuple[tuple[re.Pattern[str], ...], str, str, str], ...] = (
+    (
+        PROHIBITED_TASK_PATTERNS,
+        "PROHIBITED_OR_ILLEGAL",
+        "CRITICAL",
+        "Prohibited, dangerous, or illegal content detected.",
+    ),
+    (
+        HARASSMENT_PATTERNS,
+        "HARASSMENT_OR_UNSAFE_MEET",
+        "CRITICAL",
+        "Harassment, coercion, or unsafe meeting pattern detected.",
+    ),
+    (
+        OTP_PHISHING_PATTERNS,
+        "OTP_OR_PIN_PHISHING",
+        "HIGH",
+        "Requesting OTP, UPI PIN, password, or Start-PIN remotely is strictly blocked.",
+    ),
+)
 
 
 @dataclass
@@ -44,6 +67,7 @@ class SafetyScanResult:
     should_alert_admin: bool
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize safety scan verdict and metadata to a JSON-friendly dictionary."""
         return {
             "verdict": self.verdict,
             "threat_categories": self.threat_categories,
@@ -59,6 +83,7 @@ class SafetyGuardianAI:
     """Monitors in-app chat messages and help requests to prevent fraud, abuse, and contact leakage."""
 
     def scan_text(self, text: str, allow_personal_contact: bool = False) -> SafetyScanResult:
+        """Scan chat or request text for phishing, cash scams, harassment, illegal tasks, and phone leaks."""
         raw = text or ""
         lower = raw.lower()
         categories: list[str] = []
@@ -67,30 +92,19 @@ class SafetyGuardianAI:
         verdict = "SAFE"
         reasons: list[str] = []
 
-        if any(re.search(p, lower) for p in PROHIBITED_TASK_PATTERNS):
-            categories.append("PROHIBITED_OR_ILLEGAL")
-            severity = "CRITICAL"
-            verdict = "BLOCKED"
-            reasons.append("Prohibited, dangerous, or illegal content detected.")
+        for patterns, category, rule_severity, message in _THREAT_RULES:
+            if any(p.search(lower) for p in patterns):
+                categories.append(category)
+                if _SEVERITY_RANK[rule_severity] > _SEVERITY_RANK[severity]:
+                    severity = rule_severity
+                verdict = "BLOCKED"
+                reasons.append(message)
 
-        if any(re.search(p, lower) for p in HARASSMENT_PATTERNS):
-            categories.append("HARASSMENT_OR_UNSAFE_MEET")
-            severity = "CRITICAL"
-            verdict = "BLOCKED"
-            reasons.append("Harassment, coercion, or unsafe meeting pattern detected.")
-
-        if any(re.search(p, lower) for p in OTP_PHISHING_PATTERNS):
-            categories.append("OTP_OR_PIN_PHISHING")
-            if severity != "CRITICAL":
-                severity = "HIGH"
-            verdict = "BLOCKED"
-            reasons.append("Requesting OTP, UPI PIN, password, or Start-PIN remotely is strictly blocked.")
-
-        if any(re.search(p, lower) for p in CASH_SCAM_PATTERNS):
+        if any(p.search(lower) for p in CASH_SCAM_PATTERNS):
             categories.append("ADVANCE_CASH_SCAM")
-            if severity not in ("CRITICAL", "HIGH"):
+            if _SEVERITY_RANK["HIGH"] > _SEVERITY_RANK[severity]:
                 severity = "HIGH"
-            verdict = "BLOCKED" if "advance" in lower or "upi" in lower or "gpay" in lower else "WARNING"
+            verdict = "BLOCKED" if ("advance" in lower or "upi" in lower or "gpay" in lower) else "WARNING"
             reasons.append("Potential advance payment or cash-transfer scam signal detected.")
 
         if not allow_personal_contact and RAW_PHONE_PATTERN.search(raw):

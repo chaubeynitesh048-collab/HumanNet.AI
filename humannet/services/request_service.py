@@ -7,25 +7,61 @@ import sqlite3
 from typing import Any
 
 from humannet.ai import MatchmakingAI, NeedInterpreterAI, RiskUrgencyAI, SafetyGuardianAI
-from humannet.database import parse_json_field, utc_now
-from humannet.services.auth_service import CITY_PRESETS, canonical_city, infer_city_from_coords
-from humannet.services.location_service import forward_geocode_address, normalize_pincode, reverse_geocode_coords
+from humannet.database import log_sms, parse_json_field, utc_now
+from humannet.services.location_service import bounding_box_coords, resolve_location_payload
 from humannet.services.security import SecurityService
+
+HELPER_MATCH_COLUMNS = (
+    "id, name, humannet_code, role, gender, city, area_name, phone_masked, safety_tag_id, "
+    "lat, lng, is_available, gps_enabled, trust_score, reliability_pct, completed_requests, "
+    "response_time_min, availability_window, skills, certifications, languages, "
+    "phone_verified, gov_id_verified, gov_id_type, gov_id_number_masked, selfie_verified, "
+    "police_verified, safety_gear_checked"
+)
+
+
+def fetch_local_helper_candidates(
+    conn: sqlite3.Connection,
+    lat: float,
+    lng: float,
+    radius_km: float,
+) -> list[dict[str, Any]]:
+    """Fetch helper/responder candidate rows filtered by a SQL coordinate bounding box."""
+    min_lat, max_lat, min_lng, max_lng = bounding_box_coords(lat, lng, radius_km)
+    rows = conn.execute(
+        f"""
+        SELECT {HELPER_MATCH_COLUMNS}
+        FROM users
+        WHERE role IN ('helper', 'responder')
+          AND is_available = 1
+          AND gps_enabled = 1
+          AND lat BETWEEN ? AND ?
+          AND lng BETWEEN ? AND ?
+        """,
+        (min_lat, max_lat, min_lng, max_lng),
+    ).fetchall()
+    return [dict(r) for r in rows]
 
 
 class RequestService:
     """Manages creation, local GPS area matching, Captain SMS alerts, PIN, masked chat, and trust updates."""
 
-    def __init__(self) -> None:
-        self.interpreter = NeedInterpreterAI()
-        self.risk_ai = RiskUrgencyAI()
-        self.matcher = MatchmakingAI()
-        self.guardian = SafetyGuardianAI()
+    def __init__(
+        self,
+        *,
+        interpreter: NeedInterpreterAI | None = None,
+        risk_ai: RiskUrgencyAI | None = None,
+        matcher: MatchmakingAI | None = None,
+        guardian: SafetyGuardianAI | None = None,
+    ) -> None:
+        self.interpreter = interpreter or NeedInterpreterAI()
+        self.risk_ai = risk_ai or RiskUrgencyAI()
+        self.matcher = matcher or MatchmakingAI()
+        self.guardian = guardian or SafetyGuardianAI()
 
     @staticmethod
     def serialize_request(row: sqlite3.Row, viewer_role: str = "requester") -> dict[str, Any]:
         """Convert DB row to JSON-safe dict; strictly hide Start-PIN from Captains/Helpers."""
-        keys = set(row.keys())
         data = {
             "id": row["id"],
             "requester_id": row["requester_id"],
@@ -44,11 +80,11 @@ class RequestService:
             "accessibility_needs": parse_json_field(row["accessibility_needs"]),
             "female_helper_preferred": bool(row["female_helper_preferred"]),
             "radius_km": row["radius_km"],
-            "country": row["country"] if "country" in keys else "India",
-            "state": row["state"] if "state" in keys else "",
-            "district": row["district"] if "district" in keys else "",
+            "country": row["country"],
+            "state": row["state"],
+            "district": row["district"],
             "city": row["city"],
-            "pincode": row["pincode"] if "pincode" in keys else "",
+            "pincode": row["pincode"],
             "gps_enabled": bool(row["gps_enabled"]),
             "lat": row["lat"],
             "lng": row["lng"],
@@ -74,25 +110,71 @@ class RequestService:
         return data
 
     @staticmethod
-    def _log_sms(
-        conn: sqlite3.Connection,
-        recipient_user_id: int | None,
-        recipient_role: str,
-        recipient_name: str,
-        phone_masked: str,
-        raw_sms: str,
-        reply_sms: str,
-        request_id: int | None,
-    ) -> None:
+    def _record_blocked_request(conn: sqlite3.Connection, payload: dict[str, Any], safety_scan: Any) -> dict[str, Any]:
+        """Log a Safety Guardian AI blocked request to `safety_reports` and return error payload."""
         conn.execute(
             """
-            INSERT INTO sms_logs (
-                direction, recipient_user_id, recipient_role, recipient_name,
-                sender_phone_masked, raw_sms, reply_sms, request_id, created_at
-            ) VALUES ('OUTBOUND', ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO safety_reports (request_id, reporter_id, reported_user_id, category, description, anonymous, severity, status, created_at)
+            VALUES (NULL, ?, ?, ?, ?, 0, ?, 'OPEN', ?)
             """,
-            (recipient_user_id, recipient_role, recipient_name, phone_masked, raw_sms, reply_sms, request_id, utc_now()),
+            (
+                payload.get("requester_id", 1),
+                payload.get("requester_id", 1),
+                ",".join(safety_scan.threat_categories),
+                f"Blocked unsafe request: {safety_scan.explanation}",
+                safety_scan.severity,
+                utc_now(),
+            ),
         )
+        conn.commit()
+        return {
+            "ok": False,
+            "blocked_by_safety_ai": True,
+            "safety_scan": safety_scan.to_dict(),
+            "error": safety_scan.explanation,
+            "code": 400,
+        }
+
+    @staticmethod
+    def _dispatch_captain_sms_alerts(
+        conn: sqlite3.Connection,
+        request_id: int,
+        matches: list[dict[str, Any]],
+        *,
+        risk_tier: str,
+        city: str,
+        beneficiary: str,
+        need_type: str,
+        area_name: str,
+        now: str,
+    ) -> list[dict[str, Any]]:
+        """Send SMS alerts exclusively to top matched Captains inside the requester's GPS zone."""
+        captain_sms_sent: list[dict[str, Any]] = []
+        for match in matches[:3]:
+            sms_body = (
+                f"HumanNet Duty #{request_id} [{risk_tier} | {city}]: {beneficiary} needs "
+                f"{need_type.replace('_', ' ')} at {area_name} ({match['distance_km']}km). "
+                f"Open Captain Hub to ACCEPT."
+            )[:160]
+            log_sms(
+                conn,
+                recipient_user_id=match["helper_id"],
+                recipient_role="captain",
+                recipient_name=match["name"],
+                sender_phone_masked=match["phone_masked"],
+                raw_sms="NEW_REQUEST_ALERT",
+                reply_sms=sms_body,
+                request_id=request_id,
+                created_at=now,
+            )
+            captain_sms_sent.append({
+                "captain_id": match["helper_id"],
+                "captain": match["name"],
+                "city": match.get("city", city),
+                "distance_km": match["distance_km"],
+                "sms": sms_body,
+            })
+        return captain_sms_sent
 
     def create_request(self, conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
         """Run Safety Guardian + Need Interpreter + Risk Triage + Local GPS Matchmaking + Captain SMS Alerts."""
@@ -102,29 +184,7 @@ class RequestService:
 
         safety_scan = self.guardian.scan_text(raw_text, allow_personal_contact=False)
         if safety_scan.verdict == "BLOCKED":
-            now = utc_now()
-            conn.execute(
-                """
-                INSERT INTO safety_reports (request_id, reporter_id, reported_user_id, category, description, anonymous, severity, status, created_at)
-                VALUES (NULL, ?, ?, ?, ?, 0, ?, 'OPEN', ?)
-                """,
-                (
-                    payload.get("requester_id", 1),
-                    payload.get("requester_id", 1),
-                    ",".join(safety_scan.threat_categories),
-                    f"Blocked unsafe request: {safety_scan.explanation}",
-                    safety_scan.severity,
-                    now,
-                ),
-            )
-            conn.commit()
-            return {
-                "ok": False,
-                "blocked_by_safety_ai": True,
-                "safety_scan": safety_scan.to_dict(),
-                "error": safety_scan.explanation,
-                "code": 400,
-            }
+            return self._record_blocked_request(conn, payload, safety_scan)
 
         interpreted = self.interpreter.interpret(
             raw_text,
@@ -136,50 +196,19 @@ class RequestService:
             female_helper_preferred=payload.get("female_helper_preferred", False),
             duration_minutes=payload.get("duration_minutes"),
         )
-
         channel = str(payload.get("channel") or "web")
-        force_emergency = bool(payload.get("force_emergency", False))
-        risk = self.risk_ai.assess(raw_text, interpreted, channel=channel, force_emergency=force_emergency)
+        risk = self.risk_ai.assess(raw_text, interpreted, channel=channel, force_emergency=bool(payload.get("force_emergency", False)))
 
         requester_id = int(payload.get("requester_id") or 1)
-        guardian_id = payload.get("guardian_id")
-        requester_row = conn.execute("SELECT * FROM users WHERE id = ?", (requester_id,)).fetchone()
-
-        gps_enabled = bool(payload.get("gps_enabled", True))
-        req_city_input = payload.get("city")
-        req_country = str(payload.get("country") or (requester_row["country"] if requester_row else "India")).strip() or "India"
-        req_state = str(payload.get("state") or (requester_row["state"] if requester_row else "")).strip()
-        req_district = str(payload.get("district") or (requester_row["district"] if requester_row else "")).strip()
-        req_pincode = normalize_pincode(payload.get("pincode") or (requester_row["pincode"] if requester_row else ""))
-
-        if payload.get("lat") is not None and payload.get("lng") is not None:
-            lat = float(payload["lat"])
-            lng = float(payload["lng"])
-            geo = reverse_geocode_coords(lat, lng) if not req_city_input else {}
-            city = canonical_city(req_city_input or geo.get("city") or infer_city_from_coords(lat, lng))
-            req_state = req_state or geo.get("state", "")
-            req_district = req_district or geo.get("district", city)
-            req_pincode = req_pincode or geo.get("pincode", "")
-            default_area = CITY_PRESETS.get(city, (lat, lng, f"{city} GPS Zone"))[2]
-            area_name = str(payload.get("area_name") or geo.get("area_name") or default_area)
-        elif req_city_input:
-            city = canonical_city(req_city_input)
-            geo = forward_geocode_address(
-                country=req_country, state=req_state, district=req_district, city=city, pincode=req_pincode
-            )
-            lat, lng = float(geo["lat"]), float(geo["lng"])
-            req_state = req_state or geo["state"]
-            req_district = req_district or geo["district"]
-            req_pincode = req_pincode or geo["pincode"]
-            area_name = str(payload.get("area_name") or geo["area_name"])
-        else:
-            city = requester_row["city"] if requester_row else "Delhi"
-            lat = float(requester_row["lat"]) if requester_row else 28.6280
-            lng = float(requester_row["lng"]) if requester_row else 77.2185
-            area_name = str(payload.get("area_name") or (requester_row["area_name"] if requester_row else "Connaught Place, Delhi"))
-
+        requester_row = conn.execute(
+            "SELECT id, name, country, state, district, city, pincode, lat, lng, area_name FROM users WHERE id = ?",
+            (requester_id,),
+        ).fetchone()
+        loc = resolve_location_payload(payload, fallback_user=dict(requester_row) if requester_row else None, default_city_fallback="Delhi")
+        lat, lng = float(loc["lat"]), float(loc["lng"])
         beneficiary = str(payload.get("beneficiary_name") or (requester_row["name"] if requester_row else "Community Member"))
         now = utc_now()
+
         cur = conn.execute(
             """
             INSERT INTO help_requests (
@@ -192,7 +221,7 @@ class RequestService:
             """,
             (
                 requester_id,
-                guardian_id,
+                payload.get("guardian_id"),
                 beneficiary,
                 safety_scan.redacted_text,
                 channel,
@@ -207,15 +236,15 @@ class RequestService:
                 json.dumps(interpreted.accessibility_needs),
                 1 if interpreted.female_helper_preferred else 0,
                 interpreted.radius_km,
-                req_country,
-                req_state,
-                req_district,
-                city,
-                req_pincode,
-                1 if gps_enabled else 0,
+                loc["country"],
+                loc["state"],
+                loc["district"],
+                loc["city"],
+                loc["pincode"],
+                1 if bool(payload.get("gps_enabled", True)) else 0,
                 lat,
                 lng,
-                area_name,
+                loc["area_name"],
                 interpreted.duration_minutes,
                 interpreted.confidence,
                 interpreted.provider,
@@ -224,56 +253,26 @@ class RequestService:
             ),
         )
         request_id = int(cur.lastrowid)
-        share_token = SecurityService.generate_share_token(request_id)
-        conn.execute("UPDATE help_requests SET live_share_token = ? WHERE id = ?", (share_token, request_id))
+        conn.execute("UPDATE help_requests SET live_share_token = ? WHERE id = ?", (SecurityService.generate_share_token(request_id), request_id))
 
-        # Rank ONLY Captains inside the requester's GPS radius / local city zone
-        candidates = [dict(r) for r in conn.execute("SELECT * FROM users WHERE role IN ('helper', 'responder')").fetchall()]
-        req_row = conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone()
-        req_dict = self.serialize_request(req_row, viewer_role="requester")
+        search_radius = max(float(interpreted.radius_km), 8.0 if risk.risk_tier == "RED" else 5.0)
+        candidates = fetch_local_helper_candidates(conn, lat, lng, search_radius)
+        req_dict = self.serialize_request(conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone(), viewer_role="requester")
         matches = self.matcher.rank_helpers(req_dict, candidates, top_k=5)
-
-        # Immediately send SMS ONLY to matched Captains in that GPS zone
-        captain_sms_sent = []
-        for match in matches[:3]:
-            sms_body = (
-                f"HumanNet Duty #{request_id} [{risk.risk_tier} | {city}]: {beneficiary} needs "
-                f"{interpreted.need_type.replace('_', ' ')} at {area_name} ({match['distance_km']}km). "
-                f"Open Captain Hub to ACCEPT."
-            )[:160]
-            self._log_sms(
-                conn,
-                recipient_user_id=match["helper_id"],
-                recipient_role="captain",
-                recipient_name=match["name"],
-                phone_masked=match["phone_masked"],
-                raw_sms="NEW_REQUEST_ALERT",
-                reply_sms=sms_body,
-                request_id=request_id,
-            )
-            captain_sms_sent.append({
-                "captain_id": match["helper_id"],
-                "captain": match["name"],
-                "city": match.get("city", city),
-                "distance_km": match["distance_km"],
-                "sms": sms_body,
-            })
-
+        captain_sms_sent = self._dispatch_captain_sms_alerts(
+            conn, request_id, matches,
+            risk_tier=risk.risk_tier, city=loc["city"], beneficiary=beneficiary,
+            need_type=interpreted.need_type, area_name=loc["area_name"], now=now,
+        )
         conn.commit()
 
         emergency_alert = None
         if risk.auto_escalate:
-            emergency_alert = SecurityService.trigger_sos(
-                conn, request_id=request_id, trigger_source=f"ai_red_triage:{channel}", lat=lat, lng=lng
-            )
-            if matches and bool(payload.get("auto_assign_emergency", True)):
-                assign_res = self.assign_helper(conn, request_id, matches[0]["helper_id"])
-                if assign_res.get("ok"):
-                    req_row = conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone()
-                    req_dict = self.serialize_request(req_row, viewer_role="requester")
+            emergency_alert = SecurityService.trigger_sos(conn, request_id=request_id, trigger_source=f"ai_red_triage:{channel}", lat=lat, lng=lng)
+            if matches and bool(payload.get("auto_assign_emergency", True)) and self.assign_helper(conn, request_id, matches[0]["helper_id"]).get("ok"):
+                req_dict = self.serialize_request(conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone(), viewer_role="requester")
         else:
-            req_row = conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone()
-            req_dict = self.serialize_request(req_row, viewer_role="requester")
+            req_dict = self.serialize_request(conn.execute("SELECT * FROM help_requests WHERE id = ?", (request_id,)).fetchone(), viewer_role="requester")
 
         return {
             "ok": True,
@@ -321,30 +320,32 @@ class RequestService:
             f"Your 4-digit Start-Help PIN: {pin_plain}. Share ONLY at doorstep. Relay:{helper['phone_masked']}"
         )[:160]
         if requester:
-            self._log_sms(
+            log_sms(
                 conn,
                 recipient_user_id=requester["id"],
                 recipient_role="requester",
                 recipient_name=requester["name"],
-                phone_masked=requester["phone_masked"],
+                sender_phone_masked=requester["phone_masked"],
                 raw_sms="CAPTAIN_ACCEPTED",
                 reply_sms=requester_sms,
                 request_id=request_id,
+                created_at=now,
             )
 
         captain_sms = (
             f"HumanNet Duty #{request_id} CONFIRMED for {req['beneficiary_name']} ({req['area_name']}). "
             f"Ask Requester for 4-digit Start-Help PIN on arrival."
         )[:160]
-        self._log_sms(
+        log_sms(
             conn,
             recipient_user_id=helper["id"],
             recipient_role="captain",
             recipient_name=helper["name"],
-            phone_masked=helper["phone_masked"],
+            sender_phone_masked=helper["phone_masked"],
             raw_sms="DUTY_CONFIRMED",
             reply_sms=captain_sms,
             request_id=request_id,
+            created_at=now,
         )
 
         conn.commit()

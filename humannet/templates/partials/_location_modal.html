@@ -1,0 +1,40 @@
+  <!-- LOCATION UPDATE MODAL -->
+  <div id="location-modal" class="auth-gate hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="loc-modal-title">
+    <div class="auth-card glass" style="max-width:480px;">
+      <div class="card-header">
+        <h2 id="loc-modal-title">Update Your Area / Re-Track GPS</h2>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="close-loc-modal">Close</button>
+      </div>
+      <p class="muted" style="margin-top:0;">Turn ON GPS to automatically detect your exact city, district, state &amp; pincode, or enter your new address below.</p>
+      <button type="button" class="btn btn-primary btn-full" style="margin-bottom:0.85rem;" data-action="lock-device-gps">
+        Use My Live Device GPS (Auto-Detect City &amp; Map)
+      </button>
+      <form data-submit="save-manual-loc">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="upd-country">Country</label>
+            <input id="upd-country" type="text" list="country-list" required value="India" />
+          </div>
+          <div class="form-group">
+            <label for="upd-state">State</label>
+            <input id="upd-state" type="text" list="india-states-list" required />
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="upd-district">District</label>
+            <input id="upd-district" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="upd-city">City / Area</label>
+            <input id="upd-city" type="text" required />
+          </div>
+          <div class="form-group">
+            <label for="upd-pincode">Pincode</label>
+            <input id="upd-pincode" type="text" required maxlength="10" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-emerald btn-full">Lock New Area &amp; Refresh Area Captains</button>
+      </form>
+    </div>
+  </div>
